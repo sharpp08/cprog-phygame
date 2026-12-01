@@ -534,7 +534,8 @@ class Game:
             if event.type == pygame.KEYDOWN and event.key == pygame.K_e:
                 if self.story is not None:
                     site_result = (self.exploration.interact(
-                        self.player.x, self.player.y, self.survival)
+                        self.player.x, self.player.y, self.survival,
+                        self.player)
                         if self.exploration is not None else None)
                     if site_result:
                         self.progression.notify(site_result, 5.0)

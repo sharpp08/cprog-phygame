@@ -76,7 +76,7 @@ class ExplorationSystem:
                 candidates.append((distance, site))
         return min(candidates, key=lambda item: item[0])[1] if candidates else None
 
-    def interact(self, x: float, y: float, survival=None):
+    def interact(self, x: float, y: float, survival=None, player=None):
         site = self.nearest_site(x, y)
         if site is None:
             return None
@@ -95,6 +95,9 @@ class ExplorationSystem:
                 survival.add_grenades(1)
                 survival.add_scrap(4)
                 survival.add_battery_cells(1)
+                if player is not None:
+                    player.weapon.install_attachment("scope")
+                    player.weapon.install_attachment("suppressor")
             elif reward == "ritual":
                 survival.add_scrap(2)
         return site["description"]

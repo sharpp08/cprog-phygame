@@ -18,6 +18,7 @@ class Weapon:
         self.reload_timer = 0.0
         self.recoil = 0.0
         self.muzzle_timer = 0.0
+        self.attachments = set()
 
     # ------------------------------------------------------------------
     @property
@@ -56,11 +57,13 @@ class Weapon:
         self.fire_cooldown = 1.0 / self.spec["fire_rate"]
         self.recoil = min(1.0, self.recoil + self.spec["recoil"])
         self.muzzle_timer = 0.06
+        spread_scale = 0.68 if "scope" in self.attachments else 1.0
+        damage_scale = 1.08 if "reinforced_spring" in self.attachments else 1.0
         return {
-            "damage": self.spec["damage"],
+            "damage": self.spec["damage"] * damage_scale,
             "speed": self.spec["bullet_speed"],
             "range": self.spec["range"],
-            "spread": self.spec["spread"],
+            "spread": self.spec["spread"] * spread_scale,
             "pellets": self.spec["pellets"],
             "ammo": self.spec["ammo_type"],
             "kind": self.kind,
@@ -90,6 +93,24 @@ class Weapon:
                 self.reserve -= take
                 self.reloading = False
 
+    def install_attachment(self, attachment: str) -> bool:
+        """Install a compatible field upgrade once; safe for old saves."""
+        if attachment not in ("scope", "extended_mag", "suppressor",
+                              "reinforced_spring"):
+            return False
+        if attachment in self.attachments:
+            return False
+        self.attachments.add(attachment)
+        if attachment == "extended_mag":
+            old_size = self.mag_size
+            self.mag_size = max(old_size, int(round(old_size * 1.5)))
+            self.mag += self.mag_size - old_size
+        return True
+
+    @property
+    def noise_multiplier(self) -> float:
+        return 0.42 if "suppressor" in self.attachments else 1.0
+
     def add_reserve(self, amount: int) -> None:
         self.reserve = min(self.spec["reserve_max"], self.reserve + amount)
 
@@ -97,11 +118,15 @@ class Weapon:
         return f"ammo_{self.spec['ammo_type']}"
 
     def to_dict(self) -> Dict:
-        return {"kind": self.kind, "mag": self.mag, "reserve": self.reserve}
+        return {"kind": self.kind, "mag": self.mag, "reserve": self.reserve,
+                "attachments": sorted(self.attachments)}
 
     @classmethod
     def from_dict(cls, d: Dict) -> "Weapon":
         w = cls(d["kind"])
         w.mag = d.get("mag", w.mag_size)
         w.reserve = d.get("reserve", w.reserve)
+        for attachment in d.get("attachments", []):
+            w.install_attachment(str(attachment))
+        w.mag = max(0, min(w.mag_size, int(d.get("mag", w.mag))))
         return w

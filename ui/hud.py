@@ -95,6 +95,11 @@ class HUD:
             text(screen, f, "RELOADING", wx + 130, wy + 6, 20, col)
         text(screen, f, f"{w.mag} / {w.reserve}", wx + 130, wy + 6, 24,
              col, "left", True)
+        if getattr(w, "attachments", None):
+            fitted = "  ".join(a.replace("_", " ").upper()
+                               for a in sorted(w.attachments))
+            text(screen, f, fitted, wx, wy + 49, 11,
+                 (155, 170, 145), "left")
         # weapon slots
         for i, ww in enumerate(player.weapons):
             sel = i == player.current
