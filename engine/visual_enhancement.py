@@ -249,7 +249,7 @@ class VisualEnhancement:
                         # Soft spill is drawn into a smaller buffer; smooth
                         # upscaling feathers the cone boundary instead of
                         # exposing a hard-edged polygon.
-                        edge_alpha = int(248 * lvl * strength * fog_gain)
+                        edge_alpha = max(0, min(255, int(248 * lvl * strength * fog_gain)))
                         if edge_alpha > 0:
                             pygame.draw.polygon(
                                 self._beam, (0, 0, 0, edge_alpha),
@@ -260,8 +260,8 @@ class VisualEnhancement:
                         # cutoff produced by a fixed-width inner fan.
                         angular = (ray_index - mid_ray) / max(1.0, mid_ray)
                         core_profile = math.exp(-5.0 * angular * angular)
-                        core_alpha = int(252 * lvl * strength *
-                                         core_profile * fog_gain)
+                        core_alpha = max(0, min(255, int(252 * lvl * strength *
+                                         core_profile * fog_gain)))
                         if core_alpha > 0:
                             pygame.draw.polygon(
                                 self._beam_core,
