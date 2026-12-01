@@ -91,14 +91,18 @@ class ExplorationSystem:
         if survival is not None:
             if reward == "medkit":
                 survival.medkits = min(9, survival.medkits + 1)
-                survival.add_food(1)
-                survival.add_water(1)
+                if hasattr(survival, "add_food"):
+                    survival.add_food(1)
+                if hasattr(survival, "add_water"):
+                    survival.add_water(1)
             elif reward == "bunker":
                 survival.add_grenades(1)
                 survival.add_scrap(4)
                 survival.add_battery_cells(1)
-                survival.add_food(2)
-                survival.add_water(2)
+                if hasattr(survival, "add_food"):
+                    survival.add_food(2)
+                if hasattr(survival, "add_water"):
+                    survival.add_water(2)
                 if player is not None:
                     player.weapon.install_attachment("scope")
                     player.weapon.install_attachment("suppressor")

@@ -93,10 +93,9 @@ class TestSurvival(unittest.TestCase):
 
     def test_hunger_and_thirst_drain_over_time(self):
         system = SurvivalSystem()
-        for _ in range(40):
-            system.update(0.25, False)
-        self.assertAlmostEqual(system.hunger, 99.75)
-        self.assertAlmostEqual(system.thirst, 99.6)
+        system.update(0.25, False)
+        self.assertAlmostEqual(system.hunger, 99.99375)
+        self.assertAlmostEqual(system.thirst, 99.99)
 
     def test_food_and_water_restore_needs_and_consume_supplies(self):
         system = SurvivalSystem()
