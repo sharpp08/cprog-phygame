@@ -383,6 +383,10 @@ class Game:
         self.survival.flashlight_on = bool(sd.get("flashlight_on", True))
         self.survival.medkits = max(0, min(9, int(sd.get("medkits", 1))))
         self.survival.grenades = max(0, min(9, int(sd.get("grenades", 2))))
+        self.survival.hunger = max(0.0, min(100.0, float(sd.get("hunger", 100.0))))
+        self.survival.thirst = max(0.0, min(100.0, float(sd.get("thirst", 100.0))))
+        self.survival.food = max(0, min(9, int(sd.get("food", 2))))
+        self.survival.water = max(0, min(9, int(sd.get("water", 2))))
         self.player.flashlight_on = self.survival.flashlight_on
         self.progression.phase = pg.get("phase", "explore")
         self.progression.state = "playing"
@@ -566,6 +570,16 @@ class Game:
                         self.wm.controller.emit_noise(self.player.x, self.player.y, 15.0, 1.0)
                 elif self.survival:
                     self.progression.notify("No grenades available", 1.5)
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_x:
+                if self.survival and self.survival.eat_food():
+                    self.progression.notify("Ration eaten — hunger reduced", 1.8)
+                elif self.survival:
+                    self.progression.notify("No food available or hunger is already low", 1.8)
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_v:
+                if self.survival and self.survival.drink_water():
+                    self.progression.notify("Water consumed — thirst reduced", 1.8)
+                elif self.survival:
+                    self.progression.notify("No clean water available or thirst is low", 1.8)
             if event.type == pygame.KEYDOWN and event.key == pygame.K_h:
                 if self.survival and self.survival.use_medkit(self.player):
                     self.progression.notify("Medkit used (+40 HP)", 1.8)
@@ -682,7 +696,7 @@ class Game:
         crouching = bool(keys[pygame.K_LCTRL] or keys[pygame.K_RCTRL])
         player.crouching = crouching
         sprinting = requested_run and not crouching
-        can_run = self.survival.update(dt, sprinting) if self.survival else True
+        can_run = self.survival.update(dt, sprinting, player) if self.survival else True
         if self.survival is not None:
             player.flashlight_on = self.survival.flashlight_on
         player.apply_movement(mv, sprinting and can_run, dt, self.wm.grid,

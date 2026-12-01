@@ -49,6 +49,10 @@ class SaveManager:
                 "battery_cells": survival.battery_cells if survival else 2,
                 "medkits": survival.medkits if survival else 1,
                 "grenades": survival.grenades if survival else 2,
+                "hunger": survival.hunger if survival else 100.0,
+                "thirst": survival.thirst if survival else 100.0,
+                "food": survival.food if survival else 2,
+                "water": survival.water if survival else 2,
             },
             "settings": settings if isinstance(settings, dict) else {},
         }

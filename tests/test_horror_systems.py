@@ -91,6 +91,30 @@ class TestSurvival(unittest.TestCase):
         self.assertEqual(system.battery_cells, 3)
         self.assertTrue(pickup.taken)
 
+    def test_hunger_and_thirst_drain_over_time(self):
+        system = SurvivalSystem()
+        system.update(10.0, False)
+        self.assertAlmostEqual(system.hunger, 99.75)
+        self.assertAlmostEqual(system.thirst, 99.6)
+
+    def test_food_and_water_restore_needs_and_consume_supplies(self):
+        system = SurvivalSystem()
+        system.hunger = 40.0
+        system.thirst = 30.0
+        self.assertTrue(system.eat_food())
+        self.assertTrue(system.drink_water())
+        self.assertEqual((system.food, system.water), (1, 1))
+        self.assertEqual((system.hunger, system.thirst), (85.0, 85.0))
+
+    def test_deprivation_damages_player_only_when_a_need_is_empty(self):
+        system = SurvivalSystem()
+        player = SimpleNamespace(hp=100.0, dead=False)
+        player.take_damage = lambda amount: setattr(player, "hp", player.hp - amount)
+        system.hunger = 0.0
+        for _ in range(8):
+            system.update(0.25, False, player)
+        self.assertLess(player.hp, 100.0)
+
     def test_empty_battery_forces_light_off(self):
         system = SurvivalSystem()
         system.flashlight_battery = 0.1

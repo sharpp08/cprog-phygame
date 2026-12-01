@@ -200,6 +200,8 @@ PICKUP_TYPES = {
     "medkit": {"color": (230, 70, 70), "value": 1},
     "grenade": {"color": (105, 125, 85), "value": 1},
     "battery": {"color": (175, 190, 105), "value": 1},
+    "food": {"color": (185, 145, 85), "value": 1},
+    "water": {"color": (95, 155, 195), "value": 1},
     "weapon_shotgun": {"color": (210, 180, 120), "value": 1},
     "weapon_rifle": {"color": (200, 210, 230), "value": 1},
 }

@@ -134,8 +134,10 @@ class HUD:
                  24, 146, 14, (205, 165, 125), "left")
             text(screen, f, f"CELLS {survival.battery_cells}  [B] REPLACE BATTERY",
                  24, 166, 14, (175, 185, 135), "left")
+            text(screen, f, f"HUNGER {survival.hunger_percent}% [X] EAT ({survival.food})  |  THIRST {survival.thirst_percent}% [V] DRINK ({survival.water})",
+                 24, 188, 13, (190, 165, 125) if min(survival.hunger, survival.thirst) < 25 else (155, 165, 140), "left")
             text(screen, f, "[Q] MELEE  |  [CTRL] CROUCH / REDUCE NOISE",
-                 24, 186, 14, (145, 155, 135), "left")
+                 24, 208, 14, (145, 155, 135), "left")
         if story is not None:
             clue_hint = ""
             try:
