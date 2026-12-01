@@ -116,6 +116,16 @@ class TestSurvival(unittest.TestCase):
             system.update(0.25, False, player)
         self.assertLess(player.hp, 100.0)
 
+    def test_food_and_water_pickups_are_added_to_supplies(self):
+        system = SurvivalSystem()
+        food = SimpleNamespace(ptype="food", value=1, taken=False, spec={})
+        water = SimpleNamespace(ptype="water", value=1, taken=False, spec={})
+        apply_pickup(SimpleNamespace(), food, survival=system)
+        apply_pickup(SimpleNamespace(), water, survival=system)
+        self.assertEqual((system.food, system.water), (3, 3))
+        self.assertTrue(food.taken)
+        self.assertTrue(water.taken)
+
     def test_empty_battery_forces_light_off(self):
         system = SurvivalSystem()
         system.flashlight_battery = 0.1

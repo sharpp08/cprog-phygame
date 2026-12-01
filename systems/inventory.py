@@ -26,6 +26,10 @@ def apply_pickup(player: Player, pickup: Pickup, audio=None, survival=None) -> N
         survival.medkits = min(9, survival.medkits + 1)
     elif ptype == "grenade" and survival is not None:
         survival.add_grenades(pickup.value)
+    elif ptype == "food" and survival is not None:
+        survival.add_food(pickup.value)
+    elif ptype == "water" and survival is not None:
+        survival.add_water(pickup.value)
     elif ptype.startswith("weapon"):
         kind = ptype.split("_", 1)[1]
         if not player.has_weapon(kind):
