@@ -101,15 +101,31 @@ class Radar:
                 color = (195, 165, 105) if site["id"] != "ritual_site" else (170, 105, 175)
                 pygame.draw.circle(screen, color, point(*site["pos"]), 3)
 
-        # Threat pips are deliberately limited to nearby, active infected so
-        # the radar helps orientation without revealing the whole horde.
+        # Nearby active infected produce animated red threat pings.
+        nearby_threats = []
         for enemy in zombies:
             if not getattr(enemy, "alive", False) or getattr(enemy, "spawning", False):
                 continue
             distance = math.hypot(enemy.x - player.x, enemy.y - player.y)
             if distance <= 13.0 and getattr(enemy, "state", "idle") in (
                     "pursue", "investigating", "searching", "stalking", "attack"):
-                pygame.draw.circle(screen, (205, 65, 52), point(enemy.x, enemy.y), 2)
+                nearby_threats.append((enemy, distance))
+
+        pulse_phase = (pygame.time.get_ticks() % 900) / 900.0
+        for enemy, distance in nearby_threats:
+            ex, ey = point(enemy.x, enemy.y)
+            phase = (pulse_phase + distance * 0.035) % 1.0
+            ring_radius = 3 + int(phase * 5)
+            pygame.draw.circle(screen, (255, 65, 55), (ex, ey), ring_radius, 1)
+            pygame.draw.circle(screen, (235, 48, 42), (ex, ey), 2)
+            pygame.draw.circle(screen, (255, 120, 95), (ex, ey), 1)
+
+        if nearby_threats:
+            alert_font = pygame.font.Font(None, 17)
+            alert = alert_font.render(
+                f"THREAT DETECTED  {len(nearby_threats)}", True,
+                (255, 92, 76))
+            screen.blit(alert, (x + 9, y + self.size - 19))
 
         px, py = point(player.x, player.y)
         pygame.draw.circle(screen, (245, 228, 167), (px, py), 4)
