@@ -24,7 +24,7 @@ class SaveManager:
         self.path = os.path.join(self.save_dir, SAVE_FILE)
 
     def save(self, player, progression, settings: dict,
-             story=None, survival=None) -> bool:
+             story=None, survival=None, exploration=None) -> bool:
         """Write a complete snapshot atomically; never leave a partial save."""
         data = {
             "version": SAVE_VERSION,
@@ -40,6 +40,7 @@ class SaveManager:
                 "shrine_reached": progression.shrine_reached,
                 "clues": sorted(story.discovered) if story else [],
             },
+            "exploration": exploration.to_dict() if exploration else {},
             "survival": {
                 "stamina": survival.stamina if survival else 100.0,
                 "scrap": survival.scrap if survival else 0,

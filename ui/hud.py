@@ -62,7 +62,8 @@ class HUD:
 
     # ------------------------------------------------------------------
     def draw(self, screen, player, progression, survival=None, story=None,
-             dt: float = 0.016, horror=None, world=None, zombies=()) -> None:
+             dt: float = 0.016, horror=None, world=None, zombies=(),
+             exploration=None) -> None:
         f = self.fonts
         dt = max(0.001, min(0.1, float(dt)))
         ratio = max(0.0, player.hp / max(1.0, player.max_hp))
@@ -184,7 +185,7 @@ class HUD:
 
         # Real-time world radar; the static terrain layer is cached by Radar.
         if self.radar_enabled and world is not None:
-            self.radar.draw(screen, world, player, zombies)
+            self.radar.draw(screen, world, player, zombies, exploration)
 
         # damage vignette
         if self.dmg_vignette > 0:

@@ -22,6 +22,7 @@ from systems.progression import Progression
 from systems.horror_director import HorrorDirector
 from systems.horde_director import HordeDirector
 from systems.storytelling import StorySystem
+from systems.exploration import ExplorationSystem
 from systems.survival import SurvivalSystem
 from systems.save_manager import SaveManager
 from graphics.shader_manager import build_manager
@@ -92,6 +93,7 @@ class Game:
         self.progression: Optional[Progression] = None
         self.survival: Optional[SurvivalSystem] = None
         self.story: Optional[StorySystem] = None
+        self.exploration: Optional[ExplorationSystem] = None
         self.horror: Optional[HorrorDirector] = None
         self.hordes: Optional[HordeDirector] = None
         self._prev_hp = 0.0
@@ -249,6 +251,7 @@ class Game:
         self.survival = SurvivalSystem()
         self.player.flashlight_on = self.survival.flashlight_on
         self.story = StorySystem(self.wm.world)
+        self.exploration = ExplorationSystem(self.wm.world, self.wm.grid)
         self.horror = HorrorDirector()
         self.hordes = HordeDirector()
         self.cam = Camera(*self.screen.get_size(),
@@ -366,9 +369,12 @@ class Game:
         self.progression = Progression()
         self.survival = SurvivalSystem()
         self.story = StorySystem(self.wm.world)
+        self.exploration = ExplorationSystem(self.wm.world, self.wm.grid)
         self.horror = HorrorDirector()
         self.hordes = HordeDirector()
         self.story.discovered.update(pg.get("clues", []))
+        if self.exploration is not None:
+            self.exploration.restore(data.get("exploration", {}))
         sd = data.get("survival", {})
         self.survival.stamina = float(sd.get("stamina", 100.0))
         self.survival.scrap = int(sd.get("scrap", 0))
@@ -527,9 +533,15 @@ class Game:
                         "Flashlight ON" if enabled else "Flashlight OFF", 1.5)
             if event.type == pygame.KEYDOWN and event.key == pygame.K_e:
                 if self.story is not None:
-                    clue = self.story.interact(self.player.x, self.player.y)
-                    if clue:
-                        self.progression.notify(clue["text"], 6.0)
+                    site_result = (self.exploration.interact(
+                        self.player.x, self.player.y, self.survival)
+                        if self.exploration is not None else None)
+                    if site_result:
+                        self.progression.notify(site_result, 5.0)
+                    else:
+                        clue = self.story.interact(self.player.x, self.player.y)
+                        if clue:
+                            self.progression.notify(clue["text"], 6.0)
             if event.type == pygame.KEYDOWN and event.key == pygame.K_b:
                 if self.survival and self.survival.replace_battery():
                     self.player.flashlight_on = self.survival.flashlight_on
@@ -639,7 +651,8 @@ class Game:
         if self.player is not None and self.progression is not None \
                 and self.progression.state == "playing":
             self.save_manager.save(self.player, self.progression,
-                                   self.settings, self.story, self.survival)
+                                   self.settings, self.story, self.survival,
+                                   self.exploration)
         self.audio.stop_rain()
         self.state = "menu"
         self.settings_menu = None
@@ -732,6 +745,11 @@ class Game:
             apply_pickup(player, p, self.audio, self.survival)
         # progression + world + particles
         self.progression.update(dt, player, self.wm.controller, self.wm.world)
+        if self.exploration is not None:
+            event_text = self.exploration.update(dt, player, self.progression,
+                                                 self.wm.controller)
+            if event_text and self.renderer is not None:
+                self.renderer.post.on_event(0.35)
         if self.horror is not None:
             horror_msg = self.horror.update(
                 dt, player, self.wm.controller, self.progression,
@@ -833,7 +851,8 @@ class Game:
                           self.survival, self.story, self.dt,
                           horror=self.horror,
                           world=self.wm.world,
-                          zombies=self.wm.controller.zombies)
+                          zombies=self.wm.controller.zombies,
+                          exploration=self.exploration)
             if self.state == "paused" and self.pause_menu is not None:
                 self.pause_menu.draw(self.screen, self.fonts)
             elif self.state == "settings" and self.settings_menu is not None:
