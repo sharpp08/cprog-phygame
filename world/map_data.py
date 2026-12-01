@@ -222,6 +222,28 @@ def generate_map(seed: int = 1234) -> Dict:
     put_loot(78, 17, "medkit")
     put_loot(82, 78, "weapon_shotgun")
     put_loot(81, 79, "battery")
+    # Basic field rations and sealed water are scattered across distinct
+    # clearings so the new hunger/thirst loop has discoverable resupply.
+    def put_supply_near(anchor, ptype):
+        ax, ay = anchor
+        for radius in range(1, 9):
+            candidates = [(ax + radius, ay), (ax - radius, ay),
+                          (ax, ay + radius), (ax, ay - radius),
+                          (ax + radius, ay + 1), (ax - radius, ay - 1)]
+            for lx, ly in candidates:
+                if (in_bounds(lx, ly) and blocks[ly][lx] == config.BLOCK_NONE
+                        and tiles[ly][lx] not in (config.T_WATER, config.T_LILY)
+                        and (lx, ly) not in path_mask
+                        and all((lx - ox) ** 2 + (ly - oy) ** 2 >= 4
+                                for ox, oy, _ in loot)):
+                    loot.append((lx, ly, ptype))
+                    return True
+        return False
+
+    put_supply_near(start, "food")
+    put_supply_near(ruin, "water")
+    put_supply_near((18, 20), "food")
+    put_supply_near((78, 17), "water")
     for y in range(H - 6, H - 2):
         put_loot(start[0], y, "ammo_pistol")
 

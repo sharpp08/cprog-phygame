@@ -21,6 +21,12 @@ class ExpandedEnvironmentTests(unittest.TestCase):
         self.assertGreater(len(first.obstacles_of("bush")), 100)
         self.assertGreater(len(first.obstacles_of("fallen_log")), 30)
 
+    def test_world_contains_scattered_food_and_water_supplies(self):
+        world = build_world(seed=73)
+        types = [ptype for _, _, ptype in world.loot]
+        self.assertGreaterEqual(types.count("food"), 1)
+        self.assertGreaterEqual(types.count("water"), 1)
+
     def test_main_trail_connects_start_to_shrine(self):
         world = build_world(seed=12)
         nav = Navigation(world.grid, world.W, world.H)
