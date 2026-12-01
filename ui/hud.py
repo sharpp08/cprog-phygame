@@ -6,6 +6,7 @@ import math
 import pygame
 
 from ui.widgets import FontSet, text
+from ui.radar import Radar
 
 
 class HUD:
@@ -27,6 +28,8 @@ class HUD:
         self._bat_r = 1.0
         self._beat = 0.0
         self._bar_bg = pygame.Surface((220, 22), pygame.SRCALPHA)
+        self.radar = Radar(screen_w, screen_h)
+        self.radar_enabled = True
 
     # ------------------------------------------------------------------
     def damage_pulse(self, amount: float) -> None:
@@ -59,7 +62,7 @@ class HUD:
 
     # ------------------------------------------------------------------
     def draw(self, screen, player, progression, survival=None, story=None,
-             dt: float = 0.016, horror=None) -> None:
+             dt: float = 0.016, horror=None, world=None, zombies=()) -> None:
         f = self.fonts
         dt = max(0.001, min(0.1, float(dt)))
         ratio = max(0.0, player.hp / max(1.0, player.max_hp))
@@ -178,6 +181,10 @@ class HUD:
             a = min(1.0, progression.message_timer)
             text(screen, f, progression.message, self.W // 2, 90, 26,
                  (255, 240, 200), "center", True)
+
+        # Real-time world radar; the static terrain layer is cached by Radar.
+        if self.radar_enabled and world is not None:
+            self.radar.draw(screen, world, player, zombies)
 
         # damage vignette
         if self.dmg_vignette > 0:

@@ -513,6 +513,12 @@ class Game:
                 self._open_inventory()
                 return
             self.input.process(event)
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_m:
+                if self.hud is not None:
+                    self.hud.radar_enabled = not self.hud.radar_enabled
+                    self.progression.notify(
+                        "Field radar enabled" if self.hud.radar_enabled
+                        else "Field radar hidden", 1.2)
             if event.type == pygame.KEYDOWN and event.key == pygame.K_f:
                 if self.survival is not None:
                     enabled = self.survival.toggle_flashlight()
@@ -825,7 +831,9 @@ class Game:
                                        grenades=self.combat.grenades)
             self.hud.draw(self.screen, self.player, self.progression,
                           self.survival, self.story, self.dt,
-                          horror=self.horror)
+                          horror=self.horror,
+                          world=self.wm.world,
+                          zombies=self.wm.controller.zombies)
             if self.state == "paused" and self.pause_menu is not None:
                 self.pause_menu.draw(self.screen, self.fonts)
             elif self.state == "settings" and self.settings_menu is not None:
