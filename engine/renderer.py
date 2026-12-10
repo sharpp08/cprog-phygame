@@ -624,6 +624,7 @@ class Renderer:
                 "consolas,couriernew,monospace", 16)
         lines = [
             f"FPS: {self._fps:5.1f}",
+            f"Post FX: {'ON' if self.post.enabled else 'OFF'} ({self.post.render_backend})",
             f"Player world: ({d['player_x']:.2f}, {d['player_y']:.2f})",
             f"Player screen: ({d['player_sx']:.0f}, {d['player_sy']:.0f})",
             f"Camera: ({d['cam_x']:.2f}, {d['cam_y']:.2f})  zoom={d['cam_zoom']:.2f}",
