@@ -10,7 +10,7 @@ from ui.widgets import Button, FontSet, Slider, text
 
 class SettingsMenu:
     RES_NAMES = [f"{w}x{h}" for (w, h) in config.RESOLUTIONS]
-    QUAL_NAMES = list(config.QUALITY)
+    QUAL_NAMES = list(config.QUALITY) + ["auto"]
 
     def __init__(self, w: int, h: int, settings: dict, audio=None, camera=None, on_apply=None) -> None:
         self.W, self.H = w, h
@@ -64,7 +64,7 @@ class SettingsMenu:
             right_x, top + button_h + button_gap - 3, button_w, button_h,
             lambda: None)
         self.q_button = Button(
-            "GRAPHICS   " + self.QUAL_NAMES[self.settings.get("quality", 1) % len(self.QUAL_NAMES)].upper(),
+            "GRAPHICS   " + self._quality_label(),
             right_x, top + 2 * (button_h + button_gap) - 3, button_w,
             button_h, lambda: None)
         self.pf_button = Button(
@@ -79,6 +79,13 @@ class SettingsMenu:
         back_w = min(180, max(140, int(w * 0.14)))
         self.back = Button("BACK", self.panel.x + 12,
                            self.panel.bottom - 58, back_w, 48, lambda: None)
+
+    def _quality_label(self) -> str:
+        if self.settings.get("auto_quality", True):
+            return "AUTO"
+        index = max(0, min(len(config.QUALITY) - 1,
+                           int(self.settings.get("quality", 1))))
+        return config.QUALITY[index].upper()
 
     def _pf_label(self) -> str:
         v = self.settings.get("post_fx")
@@ -123,7 +130,16 @@ class SettingsMenu:
                 self.settings["fullscreen"] = not self.settings.get("fullscreen", False)
                 self._refresh_labels()
             elif self.q_button.rect.collidepoint(event.pos):
-                self.settings["quality"] = (self.settings.get("quality", 1) + 1) % len(self.QUAL_NAMES)
+                current = (len(config.QUALITY) if
+                           self.settings.get("auto_quality", True) else
+                           max(0, min(len(config.QUALITY) - 1,
+                                      int(self.settings.get("quality", 1)))))
+                next_quality = (current + 1) % len(self.QUAL_NAMES)
+                if next_quality == len(config.QUALITY):
+                    self.settings["auto_quality"] = True
+                else:
+                    self.settings["auto_quality"] = False
+                    self.settings["quality"] = next_quality
                 self._refresh_labels()
                 self._apply_live()
             elif self.pf_button.rect.collidepoint(event.pos):
@@ -142,7 +158,7 @@ class SettingsMenu:
     def _refresh_labels(self) -> None:
         self.res_button.label = "RESOLUTION   " + self.RES_NAMES[self.settings.get("resolution", 1)]
         self.fs_button.label = "FULLSCREEN   " + ("ON" if self.settings.get("fullscreen") else "OFF")
-        self.q_button.label = "GRAPHICS   " + self.QUAL_NAMES[self.settings.get("quality", 1)].upper()
+        self.q_button.label = "GRAPHICS   " + self._quality_label()
         self.pf_button.label = "POST PROCESSING   " + self._pf_label().upper()
 
     def draw(self, screen, fonts: FontSet) -> None:
