@@ -32,15 +32,6 @@ class VisualEnhancement:
                                           max(1, self.height // 8)), pygame.SRCALPHA)
         self._beam_core_soft = pygame.Surface((max(1, self.width // 8),
                                                max(1, self.height // 8)), pygame.SRCALPHA)
-        # Cheap selective blur: downsample the scene once, then reveal it only
-        # outside the player's immediate visibility bubble.
-        self._bw = max(1, self.width // 8)
-        self._bh = max(1, self.height // 8)
-        self._blur_small = pygame.Surface((self._bw, self._bh))
-        self._blur_full = pygame.Surface((self.width, self.height),
-                                         pygame.SRCALPHA)
-        self._blur_mask = pygame.Surface((self._bw, self._bh),
-                                         pygame.SRCALPHA)
         self._radials: dict[int, pygame.Surface] = {}
         self._last_size = (self.width, self.height)
 
