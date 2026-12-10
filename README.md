@@ -41,7 +41,7 @@
 
 ## World and Visual Design
 
-The game takes place in a vast overgrown forest. Its visual identity uses a dark, moonlit palette with muted greens, deep blue-green shadows, weathered earth, and restrained amber light. Landmarks are environmental set dressing and optional scavenging destinations, never story objectives.
+The game takes place in a vast overgrown forest. Its visual identity uses a dark, moonlit palette with muted greens, deep blue-green shadows, weathered earth, and restrained amber light. Landmarks are environmental set dressing and navigation references, never story objectives.
 
 ### Endless forest environment
 - **Expanded playable world:** A seeded 96 × 96 tile forest with interconnected trails, remote clearings, multiple ruined sites, and exploration routes.
@@ -81,7 +81,7 @@ Current enemy and horror behaviors include:
 
 - Detection and pursuit, with solid geometry blocking line of sight.
 - Player visibility and noise affected by crouching, flashlight use, and weather.
-- Investigation of sound and alerts shared between nearby infected.
+- Sound tracking and alerts shared between nearby infected (enemy AI only; there is no player investigation mechanic).
 - Gunfire-attracted horde pressure and managed spawn pacing.
 - Different enemy durability, speed, and special behaviors.
 - An adaptive horror director that responds to nearby threats, player condition, ammunition pressure, noise, and survival time.
