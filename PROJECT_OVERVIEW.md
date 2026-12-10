@@ -10,14 +10,14 @@
 
 **WHEN THE WOODS BLEED** (internally "CPROG PHYGAME") is a single-player, isometric 2.5D zombie survival-horror shooter written in Python with pygame-ce and NumPy. The player starts at a camp in a 48 × 48-tile night forest, scavenges ammunition, medkits and flashlight batteries, fights or avoids eight kinds of infected, and tries to reach an ancient shrine at the centre of the map. Reaching it triggers three escalating waves; surviving them wins the game, and the ending shown depends on how many story clues the player found.
 
-The project is well past the "planned" stage the README describes. A complete game loop, menus, save/load, horror pacing, enemy AI, weather and a full post-processing chain all exist in code, with 109 automated tests and two CI workflows. What it lacks is not features but **consolidation**: documentation that matches the code, repository hygiene, a verified release path and recorded performance numbers.
+The project is well past the "planned" stage the README describes. A complete game loop, menus, save/load, horror pacing, enemy AI, weather and a lightweight direct-rendering pipeline exists in code, with 109 automated tests and two CI workflows. What it lacks is not features but **consolidation**: documentation that matches the code, repository hygiene, a verified release path and recorded performance numbers.
 
 ### Snapshot [verified]
 
 | Item | Value |
 |---|---|
 | Language / runtime | Python, pinned to `>=3.12,<3.13` |
-| Dependencies | `pygame-ce==2.5.8`, `numpy==2.5.4` (both required); `moderngl>=5.11` optional (`[gl]` extra) |
+| Dependencies | `pygame-ce==2.5.8`, `numpy==2.5.4` |
 | Code size | ≈10,100 lines of Python: ≈8,400 source, ≈1,700 tests |
 | Tests | 109 `test_*` functions across 9 modules, run with `unittest` |
 | CI | 2 GitHub Actions workflows (Ubuntu, Python 3.12, headless SDL) |
@@ -95,7 +95,7 @@ main.py ─► engine.Window ─► engine.Game  (state machine: menu / playing 
  (rules, AI)  (data + state) (map, terrain)  (render, input,  (menus, HUD)
                                               audio, camera)
                                 │
-                            graphics/ + shaders/  (post-processing, quality, optional GLSL)
+                            graphics/  (quality and rendering support)
 ```
 
 `config.py` is the single source of truth for tuning constants (resolution, projection, weapons, zombie stats, pickups, wave sizes, lighting, audio), and every layer reads from it.
@@ -108,16 +108,15 @@ main.py ─► engine.Window ─► engine.Game  (state machine: menu / playing 
 | `entities/` | Plain game objects | `player.py`, `zombie.py`, `weapon.py`, `bullet.py`, `pickup.py`, `entity_base.py` |
 | `systems/` | Rules and behaviour | `enemy_ai.py`, `navigation.py`, `combat.py`, `progression.py`, `survival.py`, `horror_director.py`, `horde_director.py`, `storytelling.py`, `weather.py`, `inventory.py`, `save_manager.py`, `world_manager.py` |
 | `world/` | Map generation and world data | `map_generator.py`, `map_data.py`, `terrain.py`, `environment.py`, `obstacles.py` |
-| `graphics/` | Post-processing and quality presets | `post_processing.py` (NumPy reference pipeline), `gpu_post.py`, `shader_manager.py`, `quality_settings.py` |
-| `shaders/` | GLSL mirror of the post passes | 1 vertex + 10 fragment shaders (bloom, bloom extract, chromatic aberration, colour grading, distortion, film grain, final composite, vignette, flashlight, fog) |
+| `graphics/` | Lightweight quality presets | `quality_settings.py`, `render_pipeline.py` |
 | `ui/` | Screens and widgets | `main_menu.py`, `hud.py`, `pause_menu.py`, `settings_menu.py`, `game_over.py`, `widgets.py` |
-| `tools/` | Developer diagnostics | GL checks, micro and post-processing benchmarks, profiler |
+| `tools/` | Developer diagnostics | micro benchmarks and profiler |
 | `tests/` | `unittest` suites | animation, graphics, horror systems, progression, rendering, perception, flashlight, zombie archetypes, visual scenes |
 
 ### 3.3 Design rules the code already follows
 
 - **World space and screen space are separate.** `engine/iso.py` and `engine/camera.py` own the conversion (`screen_x = (x − y) × 32`, `screen_y = (x + y) × 16 − z`, 2:1 diamond tiles of 64 × 32). Collision, AI and gameplay use world coordinates; the HUD is never transformed by the camera.
-- **Graceful degradation.** The NumPy post-processing path is the reference implementation and always works. GLSL via ModernGL is optional and compile-validated only when a GL context exists.
+- **Direct rendering.** The world is drawn directly to the Pygame display surface. No GLSL, OpenGL context, ModernGL executor, or full-screen post-processing pipeline is initialized.
 - **Bounded cost.** Particle limit 520, zombie cap 42, effect resolution downscaled 2–8× by quality preset, cached sprites, shadows and light falloff.
 - **Defensive saves.** Loading rejects missing, malformed or wrong-version files instead of crashing.
 
@@ -128,7 +127,7 @@ main.py ─► engine.Window ─► engine.Game  (state machine: menu / playing 
 - Procedural, cached sprites: seven tree variants, ground tiles, rocks, bushes, a red-roofed shrine, pond with lily pads, bridge and waterfall.
 - Depth-sorted isometric rendering with zoom-consistent scaling (camera zoom 0.6–1.8, default 1.15).
 - Night lighting: near-total darkness (0.98), radial player light, directional flashlight beam, shrine light, firefly and ember particles.
-- **Post chain** (before the HUD so the HUD stays readable): colour grade LUT, dynamic vignette, film grain, chromatic aberration, bloom, distortion, camera shake. All react to horror-director tension, damage and low health.
+- **Lightweight feedback:** Pygame overlays for damage and weather, plus camera shake. The HUD remains drawn last for readability.
 - **Weather:** clear → mist → light rain → heavy rain with wind, lightning (flash, thunder, shake) and rain ambience.
 - **Quality presets:** Low, Medium (default), High, Ultra, plus a Post-FX override (Auto / On / Off).
 - **Animation:** eight-pose run cycles for the player and each infected type driven by a continuous gait phase (the most recent commits refine the animation model and simplify per-archetype profiles).
@@ -146,7 +145,7 @@ git clone https://github.com/sharpp08/cprog-phygame.git
 cd cprog-phygame
 python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1      macOS/Linux: source .venv/bin/activate
-python -m pip install -e .          # add ".[gl]" for optional ModernGL shader validation
+python -m pip install -e .
 python main.py
 ```
 
@@ -181,7 +180,7 @@ The README currently lists two different control tables; this is the single comb
 | Module | Tests | Covers |
 |---|---|---|
 | `test_animation.py` | 32 | Gait cycles and pose animation |
-| `test_graphics.py` | 29 | Post pipeline, shaders, quality presets |
+| `test_graphics.py` | | Pygame rendering, quality presets, weather, particles |
 | `test_horror_systems.py` | 16 | Director, hordes, survival, story |
 | `test_progression.py` | 8 | Waves, objectives, win/lose |
 | `test_enemy_perception.py` | 7 | Sight, noise, memory |
@@ -251,7 +250,7 @@ No benchmark results are recorded anywhere in the repository. `tools/bench_micro
 3. **Possible dead-run "Continue" [unverified].** `Game._enter_gameover` saves state when the player *loses*, and `load_game` restores the saved HP. Continuing after a death may therefore resume a run with the player at 0 HP. This needs a quick manual test.
 4. **Console script is likely broken after a wheel install [unverified].** `pyproject` declares `phygame = "main:main"` but the hatch wheel target lists packages only, not the top-level `main.py` and `config.py`. Editable installs (what CI and the README use) are unaffected.
 5. **Resolution handling.** New games create the camera and menus from `config.WINDOW_W/H` rather than the actual screen size, which may misalign non-default resolutions. Needs a test at 800 × 450 and 1920 × 1080.
-6. **Large modules.** `asset_manager.py` (1,051 lines), `renderer.py`, `game.py` and `post_processing.py` carry many responsibilities and are the main maintainability cost.
+6. **Large modules.** `asset_manager.py` (1,051 lines), `renderer.py`, `game.py` and `visual_enhancement.py` carries many responsibilities and are the main maintainability cost.
 7. **Diagnostics via `print`.** World startup prints a banner to stdout; there is no logging layer, and the top-level handler only prints a traceback.
 
 ### 8.3 Repository hygiene [verified]
@@ -297,7 +296,7 @@ Effort: **S** < half a day, **M** 1–2 days, **L** several days.
 | Task | Effort | Done when |
 |---|---|---|
 | Move saves and settings to a per-user directory | S | Works from a read-only install location |
-| Commit a PyInstaller spec (one-dir, windowed), including the `shaders/` data files | M | The built `.exe` starts on a clean Windows machine with no Python |
+| Commit a PyInstaller spec (one-dir, windowed), without shader data files | M | The built `.exe` starts on a clean Windows machine with no Python |
 | Windows build job in GitHub Actions publishing a zip on tags | M | Tagging `v0.1.0` produces a downloadable build |
 | Fix the `phygame` console script or remove it | S | `pip install .` followed by `phygame` works, or the entry is gone |
 
@@ -326,4 +325,4 @@ All sprites and audio are generated by code at runtime, so there are currently *
 
 ---
 
-*Review limits: static review of one shallow-cloned commit. Not verified: that the game launches, that the 109 tests pass, actual frame rates, GL shader compilation, and the 8.2 items marked [unverified].*
+*Review limits: static review of one shallow-cloned commit. Not verified: that the game launches, that the 109 tests pass, actual frame rates, OpenGL shader compilation, and the 8.2 items marked [unverified].*
