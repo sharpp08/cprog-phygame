@@ -8,6 +8,7 @@ import unittest
 from graphics.startup_optimizer import prepare_startup
 from profiling.auto_quality import AutoQualityController
 from profiling.performance_monitor import FramePaceMonitor
+from engine.particles import ParticleSystem
 
 
 class TestFramePaceMonitor(unittest.TestCase):
@@ -59,6 +60,18 @@ class TestAutoQualityController(unittest.TestCase):
         controller.update(25, 2, 2)
         self.assertIsNone(controller.update(15, 2, 2))
         self.assertIsNone(controller.update(25, 2, 2))
+
+
+class TestParticleCompaction(unittest.TestCase):
+    def test_expired_particles_are_removed_without_replacing_pool_list(self):
+        particles = ParticleSystem()
+        particles.emit("spark", 1, 1, 0, 0, 0, 0, 0.01, (255, 180, 90), 2)
+        particles.emit("spark", 2, 2, 0, 0, 0, 0, 1.0, (255, 180, 90), 2)
+        pool = particles.particles
+        particles.update(0.02)
+        self.assertIs(particles.particles, pool)
+        self.assertEqual(len(pool), 1)
+        self.assertAlmostEqual(pool[0].x, 2.0)
 
 
 class TestStartupOptimizer(unittest.TestCase):
