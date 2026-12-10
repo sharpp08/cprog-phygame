@@ -93,7 +93,8 @@ Current enemy and horror behaviors include:
 - **Escalating pressure:** Wave size and per-enemy health, damage, and movement speed increase progressively. The game has no maximum wave.
 - **Enemy variety:** Faster and specialist infected are introduced as the run progresses, with heavy and armored types appearing later.
 - **Noise attracts hordes:** Sustained gunfire can draw additional infected from safe spawn lanes. Crouching and careful movement remain useful.
-- **Scavenge and craft:** Collect ammunition, food, water, medical supplies, flashlight cells, grenades, and scrap. Use scrap to craft medkits.
+- **Scavenge and craft:** Collect ammunition, food, water, medical supplies, flashlight cells, grenades, and scrap. Use scrap to craft medkits; supply drops replenish the forest during long runs.
+- **Random survival events:** Distress signals can draw infected, strange lights can signal a Stalker, and abandoned survivor caches can replenish supplies.
 - **Run records:** The game tracks wave, kills, score, and survival time, and saves personal bests between runs.
 - **Death ends the run:** There is no campaign objective, clue hunt, final boss, victory screen, or final wave.
 
