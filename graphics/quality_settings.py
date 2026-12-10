@@ -24,15 +24,17 @@ def _base() -> Dict:
         "mist": False,
         "sway": False,          # tree / foliage wind sway
         # post-processing feature switches (see graphics/post_processing.py)
-        "post_fx": False,
+        "post_fx": True,
         # bloom downscale factor: ONLY the bloom glow buffer is small.
         # Every other effect runs at native resolution so the game image
         # never gets softened; a smaller number = smoother glow (costlier).
         "fx_res": 8,
-        "bloom": 0.0,
-        "grade": 0.0,
-        "vignette": 0.0,
-        "grain": 0.0,
+        # Low quality keeps the cinematic shader chain active with restrained
+        # values; Auto mode reduces intensity without removing the pipeline.
+        "bloom": 0.12,
+        "grade": 0.30,
+        "vignette": 0.40,
+        "grain": 0.08,
         "chroma": 0.0,
         "distort": 0.0,
         "ao": 0.0,             # subtle screen-space contact shading
