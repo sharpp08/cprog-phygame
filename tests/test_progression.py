@@ -122,9 +122,11 @@ class TestEndlessProgression(unittest.TestCase):
     def test_notifications_count_down(self):
         progression = Progression()
         progression.notify("Horde incoming", 2.0)
-        progression.update(1.0, FakePlayer(), FakeController(), FakeWorld())
+        for _ in range(4):
+            progression.update(0.25, FakePlayer(), FakeController(), FakeWorld())
         self.assertAlmostEqual(progression.message_timer, 1.0)
-        progression.update(1.0, FakePlayer(), FakeController(), FakeWorld())
+        for _ in range(4):
+            progression.update(0.25, FakePlayer(), FakeController(), FakeWorld())
         self.assertEqual(progression.message_timer, 0.0)
 
 
