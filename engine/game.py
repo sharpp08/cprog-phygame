@@ -504,6 +504,8 @@ class Game:
         while self.running:
             self._frame()
         self._save_user_settings()
+        if self.renderer is not None:
+            self.renderer.post.release_gl()
         if self.shaders is not None:
             self.shaders.release()
         pygame.quit()
