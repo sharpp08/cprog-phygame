@@ -20,7 +20,7 @@ class TestGraphicsPresetSelection(unittest.TestCase):
         self.settings = {
             "master": 0.8, "music": 0.6, "sfx": 0.8,
             "zoom": 1.15, "resolution": 1, "fullscreen": False,
-            "quality": 2, "post_fx": None, "auto_quality": True,
+            "quality": 2, "auto_quality": True,
         }
         self.menu = SettingsMenu(1280, 720, self.settings)
 
