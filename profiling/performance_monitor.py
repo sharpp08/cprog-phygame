@@ -55,19 +55,17 @@ def rss_mb() -> float:
 
 
 class FramePaceMonitor:
-    """Keep a bounded frame-work-time history and expose useful percentiles.
-
-    Feed work time (before the frame limiter sleeps) to distinguish rendering
-    cost from intentional frame-cap waiting.
-    """
+    """Track actual frame cadence and useful pre-limiter workload separately."""
 
     def __init__(self, window: int = 240) -> None:
         self.window = max(30, int(window))
         self._samples: Deque[float] = deque(maxlen=self.window)
+        self._work_samples: Deque[float] = deque(maxlen=self.window)
 
-    def add_frame(self, seconds: float) -> None:
-        value = max(0.0, float(seconds))
-        self._samples.append(value)
+    def add_frame(self, seconds: float, work_seconds: float | None = None) -> None:
+        self._samples.append(max(0.0, float(seconds)))
+        if work_seconds is not None:
+            self._work_samples.append(max(0.0, float(work_seconds)))
 
     def stats(self) -> dict:
         if not self._samples:
@@ -77,9 +75,12 @@ class FramePaceMonitor:
         avg = sum(values) / count
         p95 = values[min(count - 1, int((count - 1) * 0.95))]
         p99 = values[min(count - 1, int((count - 1) * 0.99))]
+        work_avg = (sum(self._work_samples) / len(self._work_samples)
+                    if self._work_samples else 0.0)
         return {
             "frames": count,
             "avg_ms": avg * 1000.0,
+            "avg_work_ms": work_avg * 1000.0,
             "p95_ms": p95 * 1000.0,
             "p99_ms": p99 * 1000.0,
             "fps": 1.0 / avg if avg > 0 else 0.0,
@@ -93,13 +94,16 @@ class FramePaceMonitor:
             return "[Performance] collecting frame samples..."
         return (
             "[Performance] "
-            f"avg-work={data['avg_ms']:.2f} ms, "
+            f"FPS={data['fps']:.1f}, "
+            f"1%-low={data['one_percent_low_fps']:.1f}, "
+            f"frame avg={data['avg_ms']:.2f} ms, "
+            f"work avg={data['avg_work_ms']:.2f} ms, "
             f"p95={data['p95_ms']:.2f} ms, "
             f"p99={data['p99_ms']:.2f} ms, "
-            f"1%-low={data['one_percent_low_fps']:.1f} FPS, "
             f"RSS={data['memory_mb']:.0f} MiB "
             f"({data['frames']} frames)"
         )
 
     def reset(self) -> None:
         self._samples.clear()
+        self._work_samples.clear()
