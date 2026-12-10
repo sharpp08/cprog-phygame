@@ -22,6 +22,7 @@ from systems.progression import Progression
 from systems.horror_director import HorrorDirector
 from systems.horde_director import HordeDirector
 from systems.survival import SurvivalSystem
+from systems.survival_events import SurvivalEventDirector
 from systems.save_manager import SaveManager
 from graphics.shader_manager import build_manager
 from ui.game_over import GameOver
@@ -93,6 +94,7 @@ class Game:
         self.combat: Optional[CombatSystem] = None
         self.progression: Optional[Progression] = None
         self.survival: Optional[SurvivalSystem] = None
+        self.events: Optional[SurvivalEventDirector] = None
         self.horror: Optional[HorrorDirector] = None
         self.hordes: Optional[HordeDirector] = None
         self._prev_hp = 0.0
@@ -250,6 +252,7 @@ class Game:
         self.combat = CombatSystem(self.wm.grid)
         self.progression = Progression()
         self.survival = SurvivalSystem()
+        self.events = SurvivalEventDirector()
         self.player.flashlight_on = self.survival.flashlight_on
         self.horror = HorrorDirector()
         self.hordes = HordeDirector()
@@ -754,6 +757,8 @@ class Game:
         # progression + world + particles
         self.progression.update(dt, player, self.wm.controller, self.wm.world)
         self.wm.update_supply_respawn(dt, player)
+        if self.events is not None:
+            self.events.update(dt, player, self.wm, self.progression)
         if self.horror is not None:
             horror_msg = self.horror.update(
                 dt, player, self.wm.controller, self.progression,
