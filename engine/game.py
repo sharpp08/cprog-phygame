@@ -481,10 +481,11 @@ class Game:
         # Prepare changed Python bytecode and compile/validate GLSL before
         # entering the menu. Both stages are non-fatal and have CPU fallback.
         startup = prepare_startup(config.PROJECT_ROOT)
-        if not startup["python_compiled"] and startup["python_error"]:
-            print(f"[Startup] Python precompile warning: {startup['python_error']}")
-        else:
+        if startup["python_compiled"]:
             print("[Startup] Python bytecode preparation complete")
+        else:
+            detail = startup["python_error"] or "one or more modules could not be compiled"
+            print(f"[Startup] Python precompile warning: {detail}")
         self.shaders = build_manager(live=True)
         if self.shaders.errors:
             for error in self.shaders.errors:
@@ -530,12 +531,15 @@ class Game:
         self._render()
         if prof.enabled:
             prof.record("render")
+        # Work time excludes the intentional frame-cap wait. Auto quality
+        # reacts to simulation/render cost, not to the selected FPS limiter.
+        work_seconds = max(0.0, perf_counter() - frame_started)
         self.clock.tick(config.MAX_RENDER_FPS)
         pygame.display.flip()
-        # Measure simulation, rendering and display presentation, but not
-        # intentional FPS-cap sleep. This keeps Auto independent of the cap.
-        work_seconds = max(0.0, perf_counter() - frame_started)
-        self.frame_monitor.add_frame(work_seconds)
+        # Frame pacing includes presentation and the limiter so the reported
+        # FPS/1%-low figures match the cadence actually experienced in-game.
+        actual_seconds = max(0.0, perf_counter() - frame_started)
+        self.frame_monitor.add_frame(actual_seconds, work_seconds)
         if self.state == "playing" and self.settings.get("auto_quality", True):
             next_quality = self.auto_quality.update(
                 work_seconds * 1000.0, int(self.settings["quality"]),
