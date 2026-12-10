@@ -188,7 +188,6 @@ ZOMBIE_TYPES = {
 }
 ZOMBIE_START_COUNT = 12
 ZOMBIE_MAX_ACTIVE = 42
-WAVE_SPAWN_INTERVAL = 6.0     # seconds between spawn surges (phase 1)
 
 # ---------------------------------------------------------------------------
 # Pickups
@@ -207,12 +206,9 @@ PICKUP_TYPES = {
 }
 
 # ---------------------------------------------------------------------------
-# Progression / waves
+# Forest landmarks
 # ---------------------------------------------------------------------------
-SHRINE_POS = (48, 48)        # world tile centre of the shrine landmark
-WAVES_AT_SHRINE = 3         # final waves to survive at the shrine
-WAVE_BASE_COUNT = 8
-WAVE_GROWTH = 1.7
+SHRINE_POS = (48, 48)        # visual landmark; never a survival objective
 
 # ---------------------------------------------------------------------------
 # Lighting / atmosphere
