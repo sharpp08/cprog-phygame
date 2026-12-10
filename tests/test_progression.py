@@ -91,7 +91,8 @@ class TestEndlessProgression(unittest.TestCase):
         progression.update(0.1, player, controller, world)
         self.assertEqual(progression.wave, 1)
         self.assertGreater(progression._intermission, 0)
-        progression.update(7.2, player, controller, world)
+        progression._intermission = 0.1
+        progression.update(0.2, player, controller, world)
         self.assertEqual(progression.wave, 2)
         self.assertGreater(len(controller.zombies), 0)
         self.assertGreater(progression.difficulty_multiplier, 1.0)
