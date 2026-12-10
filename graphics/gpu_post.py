@@ -114,7 +114,7 @@ class GpuPostExecutor:
             scene_tex = ctx.texture((new_w, new_h), 4)
             glow_tex = ctx.texture((gw, gh), 4)
             out_tex = ctx.texture((new_w, new_h), 4)
-            glow_tex.write(b"\\x00" * gw * gh * 4)
+            glow_tex.write(b"\x00" * gw * gh * 4)
             fbo_glow = ctx.framebuffer(color_attachments=glow_tex)
             fbo_out = ctx.framebuffer(color_attachments=out_tex)
         except Exception:
