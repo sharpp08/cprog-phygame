@@ -9,6 +9,8 @@ from graphics.startup_optimizer import prepare_startup
 from profiling.auto_quality import AutoQualityController
 from profiling.performance_monitor import FramePaceMonitor
 from engine.particles import ParticleSystem
+from graphics import quality_settings
+from graphics.post_processing import PostPipeline
 
 
 class TestFramePaceMonitor(unittest.TestCase):
@@ -60,6 +62,33 @@ class TestAutoQualityController(unittest.TestCase):
         controller.update(25, 2, 2)
         self.assertIsNone(controller.update(15, 2, 2))
         self.assertIsNone(controller.update(25, 2, 2))
+
+
+class TestShaderQualityPreservation(unittest.TestCase):
+    def test_every_quality_preset_keeps_post_processing_pipeline_enabled(self):
+        for quality in range(4):
+            with self.subTest(quality=quality):
+                self.assertTrue(quality_settings.specs_for(quality)["post_fx"])
+
+    def test_low_quality_retains_restrained_cinematic_shader_effects(self):
+        specs = quality_settings.specs_for(0)
+        self.assertGreater(specs["grade"], 0.0)
+        self.assertGreater(specs["vignette"], 0.0)
+        self.assertGreater(specs["grain"], 0.0)
+
+    def test_post_pipeline_stays_enabled_after_quality_and_resize_changes(self):
+        pipeline = PostPipeline(320, 240, quality=0)
+        self.assertTrue(pipeline.enabled)
+        pipeline.resize(640, 360, quality=1)
+        self.assertTrue(pipeline.enabled)
+        pipeline.resize(800, 450, quality=3)
+        self.assertTrue(pipeline.enabled)
+
+    def test_explicit_post_state_is_preserved_across_resize(self):
+        pipeline = PostPipeline(320, 240, quality=2, post_fx=False)
+        self.assertFalse(pipeline.enabled)
+        pipeline.resize(640, 360, quality=1)
+        self.assertFalse(pipeline.enabled)
 
 
 class TestParticleCompaction(unittest.TestCase):

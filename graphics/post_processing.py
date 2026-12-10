@@ -84,8 +84,22 @@ class PostPipeline:
         self.enabled = bool(self._specs["post_fx"] if post_fx is None
                             else post_fx)
         self._gl = None          # optional GpuPostExecutor
+        self._gl_error_reported = False
         self._tension = 0.0
         self.resize(self.W, self.H, self.quality, self.enabled)
+
+    @property
+    def render_backend(self) -> str:
+        """Return the backend actually used for the post-processing pass."""
+        if self._gl is not None and not self._gl.failed:
+            return "ModernGL"
+        return "NumPy"
+
+    def release_gl(self) -> None:
+        """Release GPU render targets without touching shared shader programs."""
+        if self._gl is not None:
+            self._gl.release()
+            self._gl = None
 
     # ------------------------------------------------------------------
     def attach_gl(self, mgr) -> bool:
@@ -105,8 +119,11 @@ class PostPipeline:
             return False
         self._gl = GpuPostExecutor(mgr, self.W, self.H, self.quality)
         if self._gl.failed:
+            print("[Graphics] GPU post-processing initialization failed; "
+                  f"using NumPy fallback: {self._gl.last_error}")
             self._gl = None
-        return self._gl is not None
+            return False
+        return True
 
     # ------------------------------------------------------------------
     def resize(self, width: int, height: int,
@@ -122,10 +139,11 @@ class PostPipeline:
         if quality is not None:
             self.quality = max(0, min(3, int(quality)))
             self._specs = quality_settings.specs_for(self.quality)
+        # A resize or quality transition must not reset runtime effect
+        # state. Presets are consulted during construction; subsequent calls
+        # preserve the current state unless an explicit override is supplied.
         if enabled is not None:
             self.enabled = bool(enabled)
-        elif "post_fx" in self._specs:
-            self.enabled = bool(self._specs["post_fx"])
         self.W = max(16, int(width))
         self.H = max(16, int(height))
         self.scene = pygame.Surface((self.W, self.H))
@@ -288,9 +306,13 @@ class PostPipeline:
         self._tension = tension
         # GPU path: run the same effect state through the GLSL chain at
         # native resolution (the NumPy chain below stays as fallback).
-        if self._gl is not None and self._gl.present(
-                self.scene, screen, self, offset, self._out):
-            return
+        if self._gl is not None:
+            if self._gl.present(self.scene, screen, self, offset, self._out):
+                return
+            if self._gl.failed and not self._gl_error_reported:
+                print("[Graphics] GPU post-processing failed; "
+                      f"switching to NumPy fallback: {self._gl.last_error}")
+                self._gl_error_reported = True
         s = self._specs
         bloom = float(s.get("bloom", 0.0))
         grade = float(s.get("grade", 0.0))
