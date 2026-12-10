@@ -54,6 +54,7 @@ class Renderer:
         self._lightning_tint = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self._edge_fill = pygame.Surface((self.W, self.H))
         self._damage_overlay = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
+        self._damage_overlay = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self._lightning_strike = None   # world-space (x, y), never screen-locked
         # Bounded caches prevent transformed surfaces accumulating forever.
         self._shadow_cache = LRUCache(max_entries=128)
@@ -89,15 +90,14 @@ class Renderer:
 
     # ------------------------------------------------------------------
     def _apply_quality(self, quality: int) -> None:
-        """Propagate a quality level to the post pipeline / particles."""
+        """Propagate a quality level to lightweight environment and particles."""
         self.quality = max(0, min(3, int(quality)))
         scale = quality_settings.particle_scale(self.quality)
         self.particles.set_max(int(self.particles.MAX_PARTICLES * scale))
 
     # ------------------------------------------------------------------
     def _prep_fog(self) -> None:
-        """Resize cached atmosphere / post surfaces after a display
-        mode change."""
+        """Resize cached atmosphere surfaces after a display mode change."""
         self.visual.resize(self.W, self.H)
         self._rain_layer = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self._weather_tint = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
@@ -507,7 +507,7 @@ class Renderer:
 
     # ------------------------------------------------------------------
     def _apply_lighting(self, world, player, zombies=()) -> None:
-        # Lighting and post-processing are cached by VisualEnhancement.
+        # Lighting surfaces and radial light textures are cached by VisualEnhancement.
         # Keep a stable integration point for all quality presets and avoid
         # rebuilding full-resolution NumPy arrays on every frame.
         fog_beam = self.weather.rain_amount > 0.2
@@ -565,8 +565,7 @@ class Renderer:
         # Ambient world lighting stays consistent; only the directional beam
         # is toggled in VisualEnhancement.apply_lighting().
 
-        # Lightning briefly illuminates the full scene after post-processing,
-        # but before the HUD, so UI text remains crisp and readable.
+        # Lightning briefly illuminates the scene before the HUD.
         flash = float(self.weather.lightning)
         if flash > 0.02:
             # Brief blue-white atmospheric flash after the world-space bolt.
