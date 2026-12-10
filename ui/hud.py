@@ -195,7 +195,7 @@ class HUD:
 
         # Real-time world radar; the static terrain layer is cached by Radar.
         if self.radar_enabled and world is not None:
-            self.radar.draw(screen, world, player, zombies, None)
+            self.radar.draw(screen, world, player, zombies)
 
         # damage vignette
         if self.dmg_vignette > 0:
