@@ -126,7 +126,7 @@ class Progression:
         if self.state != "playing":
             return
         self.objective = "SURVIVE THE FOREST"
-        self.difficulty_multiplier = 1.0 + min(4.0, (self.wave - 1) * 0.035)
+        self.difficulty_multiplier = 1.0 + (self.wave - 1) * 0.035
         alive = self._alive_total(controller)
         if alive > 0:
             self._intermission = 0.0
