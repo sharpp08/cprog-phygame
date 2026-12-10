@@ -131,6 +131,8 @@ The following are the current keyboard and mouse controls.
 | **C** | Craft a medkit (costs 3 scrap) |
 | **Esc / P** | Pause or open the pause menu |
 | **F1** | Toggle debug display |
+| **F2** | Toggle subsystem profiler and print frame-time diagnostics |
+| **F3** | Toggle automatic graphics quality |
 
 Some actions require the relevant item or resource. For example, battery replacement requires a spare cell, grenade throwing requires a grenade, and medkit use requires a stored medkit and missing health.
 
@@ -312,6 +314,18 @@ Compile-check the Python source files:
 ```bash
 python -m compileall -q .
 ```
+
+The game also prepares changed Python bytecode during its startup loading screen,
+validates/compiles available GLSL shaders before the menu, and prebuilds the
+procedural asset groups. These steps are non-fatal: if a graphics context or
+shader is unavailable, the game uses its CPU/NumPy fallback.
+
+**Automatic graphics quality** is enabled by default. It lowers the active
+quality only after sustained frame-work pressure and restores it gradually
+when there is sustained headroom; the selected graphics preset remains the
+maximum quality it may restore to. Press **F3** to toggle Auto mode. Press
+**F2** to print subsystem timings, frame-time percentiles, estimated 1%-low
+FPS, and process memory (where the operating system exposes it).
 
 The repository includes a GitHub Actions workflow for automated checks. A successful code update should still be tested in the actual game, particularly for rendering, animation transitions, settings changes, and combat interactions. Performance depends on the user's hardware and scene complexity; no universal FPS guarantee is made.
 
