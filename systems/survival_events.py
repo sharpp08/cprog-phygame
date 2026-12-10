@@ -44,9 +44,11 @@ class SurvivalEventDirector:
                 "DISTRESS SIGNAL — INFECTED ARE GATHERING BEYOND THE TREES.", 5.0)
             if position is not None:
                 for _ in range(self.rng.randint(2, 4)):
-                    controller.add_zombie(None, position[0] + self.rng.uniform(-1.5, 1.5),
-                                          position[1] + self.rng.uniform(-1.5, 1.5),
-                                          self.rng.choice(("regular", "regular", "fast")))
+                    spawn = self._remote_clear_position(player, world_manager)
+                    if spawn is None:
+                        break
+                    controller.add_zombie(None, spawn[0], spawn[1],
+                                           self.rng.choice(("regular", "regular", "fast")))
         elif event == "lights":
             progression.notify(
                 "MYSTERIOUS LIGHTS FLICKER BETWEEN THE TREES. SOMETHING MOVES.", 5.0)
