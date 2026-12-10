@@ -315,6 +315,18 @@ Compile-check the Python source files:
 python -m compileall -q .
 ```
 
+Compare the optional GPU post-processing path against the CPU/NumPy fallback
+on the target machine with:
+
+```powershell
+python tools/benchmark_graphics.py
+```
+
+This reports average, median, and 95th-percentile post-processing time for
+Medium, High, and Ultra. It measures the post-processing stage rather than
+claiming a full-game FPS result; GPU readback overhead can make the CPU path
+faster on some integrated graphics systems.
+
 The game also prepares changed Python bytecode during its startup loading screen,
 validates/compiles available GLSL shaders before the menu, and prebuilds the
 procedural asset groups. These steps are non-fatal: if a graphics context or
