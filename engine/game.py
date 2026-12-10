@@ -573,6 +573,8 @@ class Game:
                     self.renderer._apply_quality(self._effective_quality)
                     self.renderer.set_post_fx(self.settings.get("post_fx"))
             self.auto_quality.reset(self._effective_quality)
+            if self.settings_menu is not None:
+                self.settings_menu._refresh_labels()
             state = "ON" if self.settings["auto_quality"] else "OFF"
             if self.progression is not None and self.state == "playing":
                 self.progression.notify(f"Automatic graphics: {state}", 1.8)
