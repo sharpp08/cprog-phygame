@@ -67,10 +67,6 @@ class SettingsMenu:
             "GRAPHICS   " + self._quality_label(),
             right_x, top + 2 * (button_h + button_gap) - 3, button_w,
             button_h, lambda: None)
-        self.pf_button = Button(
-            "POST PROCESSING   " + self._pf_label().upper(),
-            right_x, top + 3 * (button_h + button_gap) - 3, button_w,
-            button_h, lambda: None)
 
         controls_y = top + 3 * (button_h + button_gap) + 12
         controls_h = max(104, min(142, h - controls_y - 112))
