@@ -33,7 +33,7 @@
 | Perspective | Isometric 2.5D |
 | Language | Python |
 | Framework | Pygame-ce |
-| Rendering | Software-rendered 2D with optional shader support |
+| Rendering | Direct Pygame software rendering (no shaders or OpenGL dependency) |
 | Target platform | Windows 10/11 |
 | Game mode | Single-player endless survival |
 | Simulation target | 60 updates per second; rendering is capped separately |
@@ -203,7 +203,6 @@ The settings interface is organized into **Sound & Camera** and **Display & Grap
 | Resolution | Cycles through supported display resolutions |
 | Fullscreen | Toggles fullscreen mode |
 | Graphics quality | Selects Low, Medium, High, Ultra, or Auto (adaptive) |
-| Post processing | Auto / On / Off |
 
 Settings are saved separately from the game save in `saves/settings.json` and loaded on startup. Audio and camera changes apply as they are adjusted; display and graphics changes are applied through the settings workflow.
 
@@ -214,12 +213,12 @@ The renderer combines cached procedural assets with atmospheric effects designed
 - Layered forest silhouettes and detailed environmental objects.
 - Isometric terrain, depth sorting, and camera-aware visibility.
 - Nighttime color grading, ambient darkness, and a directional flashlight.
-- Fog and ground mist, fireflies, film grain, vignette, and restrained post-processing.
+- Cached fog and ground mist, fireflies, rain, lightning, and lightweight Pygame overlays.
 - Animated water ripples, waterfall mist, leaves, dust, embers, and foliage movement.
 - Dynamic weather including mist, rain, wind gusts, lightning, and synthesized thunder.
 - Camera shake and visual/audio tension effects during horror events.
 - Quality presets that scale visual effects for different hardware.
-- Optional shader support with a software/NumPy fallback.
+- Direct software rendering without GLSL, OpenGL, ModernGL, or full-screen post-processing.
 
 The HUD is rendered after the cinematic scene effects so that gameplay information remains readable.
 
@@ -232,7 +231,6 @@ The HUD is rendered after the cinematic scene effects so that gameplay informati
 | Python 3.12 | Primary language used for development |
 | Pygame-ce | Window, input, rendering, and audio |
 | NumPy | Numerical and image-processing operations |
-| ModernGL | Optional shader validation/acceleration support |
 | Git / GitHub | Version control and source hosting |
 
 ### Main directories
@@ -246,7 +244,7 @@ cprog-phygame/
 ├── systems/                # Combat, AI, inventory, survival, progression, saves
 ├── world/                  # Map, terrain, environment, obstacles
 ├── ui/                     # Menus, HUD, settings, loading screen
-├── graphics/               # Shader and post-processing support
+├── graphics/               # Lightweight quality and render support
 ├── assets/                 # Sprites, references, audio, and other assets
 ├── tests/                  # Automated tests
 └── .github/workflows/      # CI workflows
@@ -315,11 +313,11 @@ Compile-check the Python source files:
 python -m compileall -q .
 ```
 
-Compare the optional GPU post-processing path against the CPU/NumPy fallback
+Run the lightweight rendering benchmark
 on the target machine with:
 
 ```powershell
-python tools/benchmark_graphics.py
+python tools/benchmark_game.py
 ```
 
 This reports average, median, and 95th-percentile post-processing time for
