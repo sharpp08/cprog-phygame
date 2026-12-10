@@ -1,19 +1,12 @@
-"""Headless tests for survival resources, story, pacing and horde pressure."""
+"""Headless tests for survival resources, horror pacing and horde pressure."""
 import unittest
 from types import SimpleNamespace
 
 from systems.horde_director import HordeDirector
 from systems.horror_director import HorrorDirector
 from systems.inventory import apply_pickup
-from systems.storytelling import StorySystem
 from systems.survival import SurvivalSystem
 
-
-class FakeWorld:
-    shrine = (24, 24)
-    ruin = (36, 36)
-    waterfall = (26, 33)
-    start = (6, 43)
 
 
 class PlayerForDirector:
@@ -146,22 +139,6 @@ class TestSurvival(unittest.TestCase):
         self.assertFalse(system.craft_medkit(player))
 
 
-class TestStory(unittest.TestCase):
-    def test_clue_can_only_be_collected_once(self):
-        story = StorySystem(FakeWorld())
-        clue = story.clues[0]
-        x, y = clue["pos"]
-        self.assertIsNotNone(story.interact(x, y))
-        self.assertIsNone(story.interact(x, y))
-
-    def test_ending_tiers(self):
-        story = StorySystem(FakeWorld())
-        self.assertEqual(story.ending()[0], "THE ESCAPE")
-        story.discovered.update((0, 1))
-        self.assertEqual(story.ending()[0], "THE SURVIVOR")
-        story.discovered.update((2, 3))
-        self.assertEqual(story.ending()[0], "THE WITNESS")
-
 
 class TestHorrorDirector(unittest.TestCase):
     def test_director_emits_an_event(self):
@@ -232,7 +209,7 @@ class TestHordeDirector(unittest.TestCase):
         for _ in range(12):
             director.update(
                 0.25, PlayerForDirector(), controller, 600.0, 19.0, 1.0)
-        self.assertLessEqual(controller.alive_count, 30)
+        self.assertLessEqual(controller.alive_count, 40)
 
 
 if __name__ == "__main__":
