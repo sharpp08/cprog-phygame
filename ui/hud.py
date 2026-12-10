@@ -34,7 +34,7 @@ class HUD:
         self._objective_panel = pygame.Surface(
             (min(520, int(self.W * 0.48)), 42), pygame.SRCALPHA)
         self._objective_panel.fill((7, 13, 12, 174))
-        self._stats_panel = pygame.Surface((190, 86), pygame.SRCALPHA)
+        self._stats_panel = pygame.Surface((190, 110), pygame.SRCALPHA)
         self._stats_panel.fill((7, 13, 12, 150))
         self._weapon_panel = pygame.Surface((310, 56), pygame.SRCALPHA)
         self._weapon_panel.fill((8, 15, 14, 205))
@@ -184,7 +184,7 @@ class HUD:
                              "danger": (220, 130, 75),
                              "critical": (225, 75, 65)}
             level = getattr(horror, "level", "quiet")
-            text(screen, f, f"THREAT  {level.upper()}", rx, 80, 16,
+            text(screen, f, f"THREAT  {level.upper()}", rx, 98, 14,
                  threat_colors.get(level, (180, 170, 150)), "right", True)
 
         # temporary message
