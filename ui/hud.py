@@ -1,4 +1,4 @@
-"""In-game heads-up display: health, weapon, ammo, objective, score."""
+"""In-game HUD for endless survival: vitals, equipment, wave and records."""
 from __future__ import annotations
 
 import math
@@ -83,9 +83,8 @@ class HUD:
 
 
     # ------------------------------------------------------------------
-    def draw(self, screen, player, progression, survival=None, story=None,
-             dt: float = 0.016, horror=None, world=None, zombies=(),
-             exploration=None) -> None:
+    def draw(self, screen, player, progression, survival=None,
+             dt: float = 0.016, horror=None, world=None, zombies=()) -> None:
         f = self.fonts
         dt = max(0.001, min(0.1, float(dt)))
         ratio = max(0.0, player.hp / max(1.0, player.max_hp))
@@ -161,39 +160,24 @@ class HUD:
                  24, 188, 13, (190, 165, 125) if min(survival.hunger, survival.thirst) < 25 else (155, 165, 140), "left")
             text(screen, f, "[Q] MELEE  |  [CTRL] CROUCH / REDUCE NOISE",
                  24, 208, 14, (145, 155, 135), "left")
-        if story is not None:
-            clue_hint = ""
-            try:
-                px, py = player.x, player.y
-                nearest = None
-                for i, clue in enumerate(story.clues):
-                    if i in story.discovered:
-                        continue
-                    d2 = (px - clue["pos"][0]) ** 2 + (py - clue["pos"][1]) ** 2
-                    if nearest is None or d2 < nearest:
-                        nearest = d2
-                if nearest is not None and nearest <= 4.0:
-                    clue_hint = "  -  [E] INVESTIGATE NEARBY"
-            except Exception:
-                clue_hint = ""
-            text(screen, f, f"CLUES {len(story.discovered)}/{len(story.clues)}  [E] INVESTIGATE{clue_hint}",
-                 self.W // 2, self.H - 24, 17, (205, 190, 155), "center")
 
-        # Objective sits in a restrained translucent field plate.
+        # Endless survival status sits in a restrained translucent field plate.
         ox = (self.W - self._objective_panel.get_width()) // 2
         screen.blit(self._objective_panel, (ox, 8))
         pygame.draw.line(screen, (116, 103, 72), (ox + 14, 9), (ox + self._objective_panel.get_width() - 14, 9), 1)
-        text(screen, f, progression.objective, self.W // 2, 29, 19,
+        text(screen, f, "ENDLESS SURVIVAL  /  " + progression.objective, self.W // 2, 29, 19,
              (224, 218, 190), "center", True)
 
         # score / wave / time (top-right)
         rx = self.W - 24
         screen.blit(self._stats_panel, (self.W - 202, 8))
-        text(screen, f, f"Wave {progression.wave}" if progression.phase ==
-             "shrine" else f"Kills {progression.kills}", rx, 30, 22,
+        text(screen, f, f"WAVE {progression.wave}", rx, 28, 20,
              (240, 210, 120), "right", True)
-        text(screen, f, f"Score {progression.score}", rx, 54, 20,
-             (210, 200, 180), "right")
+        text(screen, f, f"KILLS {progression.kills}  |  SCORE {progression.score}",
+             rx, 52, 15, (210, 200, 180), "right")
+        elapsed = int(progression.time)
+        text(screen, f, f"SURVIVED {elapsed // 3600:02d}:{(elapsed // 60) % 60:02d}:{elapsed % 60:02d}",
+             rx, 74, 13, (165, 180, 155), "right")
         if horror is not None:
             threat_colors = {"quiet": (125, 145, 125),
                              "uneasy": (190, 175, 110),
@@ -211,7 +195,7 @@ class HUD:
 
         # Real-time world radar; the static terrain layer is cached by Radar.
         if self.radar_enabled and world is not None:
-            self.radar.draw(screen, world, player, zombies, exploration)
+            self.radar.draw(screen, world, player, zombies, None)
 
         # damage vignette
         if self.dmg_vignette > 0:
