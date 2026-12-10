@@ -97,7 +97,7 @@ class Progression:
             if position is None:
                 break
             # Spread a wave across available lanes; avoid stacking spawn points.
-            if used and all(math.hypot(position[0] - x, position[1] - y) < 3.0
+            if used and any(math.hypot(position[0] - x, position[1] - y) < 3.0
                             for x, y in used):
                 alternatives = [p for p in candidates_for_spawn(player, controller, world)
                                 if all(math.hypot(p[0] - x, p[1] - y) >= 3.0
