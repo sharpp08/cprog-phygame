@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import math
 import random
+from time import perf_counter
 from io import BytesIO
 from pathlib import Path
 from typing import Dict, Tuple
@@ -22,6 +23,7 @@ from typing import Dict, Tuple
 import pygame
 
 import config
+from engine.resource_cache import LRUCache
 
 
 def _remove_connected_light_background(surface: pygame.Surface) -> pygame.Surface:
@@ -93,9 +95,10 @@ class AssetManager:
         self.spr: Dict[str, pygame.Surface] = {}
         self.frames: Dict[str, Dict[str, list]] = {}
         self.variants: Dict[str, list] = {}
-        self._zoom_cache: Dict[Tuple[str, float], pygame.Surface] = {}
+        self._zoom_cache = LRUCache(max_entries=512)
         self.quality = 1
         self._built = False
+        self.build_timings: Dict[str, float] = {}
 
     def set_quality(self, q: int) -> None:
         self.quality = int(q)
@@ -105,12 +108,19 @@ class AssetManager:
         if self._built:
             return
         random.seed(1234)
-        self._make_tiles()
-        self._make_lily()
-        self._make_environment()
-        self._make_character()
-        self._make_pickups()
-        self._make_fx()
+        # Generate each category once, in the original dependency order.
+        stages = (
+            ("tiles", self._make_tiles),
+            ("lily", self._make_lily),
+            ("environment", self._make_environment),
+            ("characters", self._make_character),
+            ("pickups", self._make_pickups),
+            ("effects", self._make_fx),
+        )
+        for name, generate in stages:
+            started = perf_counter()
+            generate()
+            self.build_timings[name] = (perf_counter() - started) * 1000.0
         self._built = True
 
     # -- lookup ---------------------------------------------------------

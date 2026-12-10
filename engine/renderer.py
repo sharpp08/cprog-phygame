@@ -13,6 +13,8 @@ import pygame
 from engine.visual_enhancement import VisualEnhancement
 from graphics import quality_settings
 from graphics.post_processing import PostPipeline, ScreenShake
+from graphics.render_pipeline import RenderPipeline
+from engine.resource_cache import LRUCache
 from systems.weather import Weather
 
 import config
@@ -48,16 +50,26 @@ class Renderer:
         pygame.draw.ellipse(self._lightning_glow, (190, 220, 255, 255),
                             self._lightning_glow.get_rect())
         self._lightning_strike = None   # world-space (x, y), never screen-locked
-        self._shadow_cache: dict = {}
-        self._scaled_cache: dict = {}
-        self._tree_sway_cache: dict = {}
-        self._flip_cache: dict = {}
+        # Bounded caches prevent transformed surfaces accumulating forever.
+        self._shadow_cache = LRUCache(max_entries=128)
+        self._scaled_cache = LRUCache(max_entries=512)
+        self._tree_sway_cache = LRUCache(max_entries=128)
+        self._flip_cache = LRUCache(max_entries=256)
         self._beacon_glow = pygame.Surface((48, 48), pygame.SRCALPHA)
         pygame.draw.circle(self._beacon_glow, (255, 210, 120, 110),
                            (24, 24), 23)
         pygame.draw.circle(self._beacon_glow, (255, 235, 170, 70),
                            (24, 24), 14)
-        self._flashes: dict = {}
+        self._flashes = LRUCache(max_entries=64)
+        # Ordered, independently measurable rendering stages.
+        self.world_pipeline = RenderPipeline(sample_window=120)
+        self.world_pipeline.register("ground", self._pass_ground)
+        self.world_pipeline.register("water", self._pass_water)
+        self.world_pipeline.register("depth_entities", self._pass_entities)
+        self.world_pipeline.register("projectiles", self._pass_projectiles)
+        self.world_pipeline.register("particles", self._pass_particles)
+        self.world_pipeline.register("lighting", self._pass_lighting)
+        self.world_pipeline.register("film_grain", self._pass_grain)
         self.show_debug = False
         self._fps = 0.0
         self._dbg_font = None
@@ -125,30 +137,50 @@ class Renderer:
         return minx, miny, maxx, maxy
 
     # ------------------------------------------------------------------
+    def _pass_ground(self, ctx: dict) -> None:
+        self._draw_ground(ctx["world"], *ctx["bounds"])
+
+    def _pass_water(self, ctx: dict) -> None:
+        self._draw_water(ctx["world"], *ctx["bounds"])
+
+    def _pass_entities(self, ctx: dict) -> None:
+        for item in ctx["items"]:
+            self._draw_item(item)
+
+    def _pass_projectiles(self, ctx: dict) -> None:
+        self._draw_bullets(ctx["bullets"])
+        self._draw_grenades(ctx["grenades"])
+
+    def _pass_particles(self, ctx: dict) -> None:
+        self._draw_particles()
+
+    def _pass_lighting(self, ctx: dict) -> None:
+        self._apply_lighting(ctx["world"], ctx["player"], ctx["zombies"])
+
+    def _pass_grain(self, ctx: dict) -> None:
+        self.visual.draw_grain(self.screen, self.quality)
+
     def draw_world(self, world, player, zombies: Sequence, pickups: Sequence,
                    bullets: Sequence, grenades: Sequence = ()) -> None:
         cam = self.cam
         bounds = self._cull_bounds()
         minx, miny, maxx, maxy = bounds
-        # Cull static obstacles exactly once per frame. The same visible list
-        # feeds depth sorting and diagnostics instead of scanning the full map
-        # repeatedly.
+        # Cull static obstacles once and share the visible set across passes.
         visible_obstacles = world.cull_obstacles(
             minx, miny, maxx, maxy, pad=0.0)
-        self._draw_ground(world, minx, miny, maxx, maxy)
-        self._draw_water(world, minx, miny, maxx, maxy)
         items = self._depth_items(
             world, player, zombies, pickups,
             visible_obstacles=visible_obstacles)
-        for it in items:
-            self._draw_item(it)
-        self._draw_bullets(bullets)
-        self._draw_grenades(grenades)
-        self._draw_particles()
-        self._apply_lighting(world, player, zombies)
-        self.visual.draw_grain(self.screen, self.quality)
-        # Debug-only counters and camera projections are skipped during
-        # normal play to avoid per-frame allocations and extra transforms.
+        context = {
+            "world": world, "player": player, "zombies": zombies,
+            "pickups": pickups, "bullets": bullets, "grenades": grenades,
+            "bounds": bounds, "visible_obstacles": visible_obstacles,
+            "items": items,
+        }
+        self.world_pipeline.profiling_enabled = self.show_debug
+        self.world_pipeline.run(context)
+
+        # Debug-only counters/projections are skipped during normal play.
         if self.show_debug:
             cam_x, cam_y = cam.fx, cam.fy
             psx, psy = (
@@ -164,13 +196,10 @@ class Renderer:
                 "zombies": len(zombies),
                 "pickups": len(pickups),
                 "bullets": len(bullets),
-                "cam_x": cam_x,
-                "cam_y": cam_y,
-                "cam_zoom": cam.zoom,
+                "cam_x": cam_x, "cam_y": cam_y, "cam_zoom": cam.zoom,
                 "player_x": player.x if player else 0.0,
                 "player_y": player.y if player else 0.0,
-                "player_sx": psx,
-                "player_sy": psy,
+                "player_sx": psx, "player_sy": psy,
             }
 
     # ------------------------------------------------------------------
@@ -854,6 +883,10 @@ class Renderer:
             f"Depth items: {d['depth_items']}  drawn: {d['drawn_items']}",
             f"Zombies: {d['zombies']}  Pickups: {d['pickups']}  Bullets: {d['bullets']}",
         ]
+        timings = self.world_pipeline.timing_summary()
+        if timings:
+            lines.append("Render passes (ms):")
+            lines.extend(f"  {name}: {ms:.2f}" for name, ms in timings[:4])
         x, y = 12, self.H - len(lines) * 20 - 12
         bg = pygame.Surface((360, len(lines) * 20 + 8), pygame.SRCALPHA)
         bg.fill((0, 0, 0, 160))
