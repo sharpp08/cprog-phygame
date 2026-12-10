@@ -50,6 +50,27 @@ class SaveManagerTests(unittest.TestCase):
                        "progression": {}}, handle)
         self.assertIsNone(self.manager.load())
 
+    def test_run_records_persist_personal_bests(self):
+        run = SimpleNamespace(wave=12, score=3450, time=987.0, kills=83)
+        records = self.manager.record_run(run)
+        self.assertEqual(records["best_wave"], 12)
+        self.assertEqual(records["best_score"], 3450)
+        self.assertEqual(records["best_time"], 987.0)
+        self.assertEqual(records["total_runs"], 1)
+        self.assertEqual(records["total_kills"], 83)
+        self.assertEqual(self.manager.load_records(), records)
+
+    def test_run_records_keep_previous_personal_bests(self):
+        self.manager.record_run(SimpleNamespace(
+            wave=12, score=3450, time=987.0, kills=83))
+        records = self.manager.record_run(SimpleNamespace(
+            wave=4, score=500, time=100.0, kills=7))
+        self.assertEqual(records["best_wave"], 12)
+        self.assertEqual(records["best_score"], 3450)
+        self.assertEqual(records["best_time"], 987.0)
+        self.assertEqual(records["total_runs"], 2)
+        self.assertEqual(records["total_kills"], 90)
+
     def test_delete_is_idempotent(self):
         self.manager.delete()
         self.manager.delete()
