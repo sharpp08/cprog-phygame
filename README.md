@@ -202,7 +202,7 @@ The settings interface is organized into **Sound & Camera** and **Display & Grap
 | Camera zoom | Changes camera zoom within the supported range |
 | Resolution | Cycles through supported display resolutions |
 | Fullscreen | Toggles fullscreen mode |
-| Graphics quality | Selects Low, Medium, High, or Ultra |
+| Graphics quality | Selects Low, Medium, High, Ultra, or Auto (adaptive) |
 | Post processing | Auto / On / Off |
 
 Settings are saved separately from the game save in `saves/settings.json` and loaded on startup. Audio and camera changes apply as they are adjusted; display and graphics changes are applied through the settings workflow.
