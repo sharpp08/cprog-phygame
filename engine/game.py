@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Callable, Optional
 import json
 import os
+from time import perf_counter
 
 import pygame
 
@@ -505,7 +506,7 @@ class Game:
     # ------------------------------------------------------------------
     def _frame(self) -> None:
         prof = self.profiler
-        frame_started = __import__("time").perf_counter()
+        frame_started = perf_counter()
         prof.begin_frame()
         # Fixed-step simulation keeps movement, collision and animation stable.
         frame_dt = min(max((pygame.time.get_ticks() - self._last) / 1000.0,
@@ -531,7 +532,7 @@ class Game:
             prof.record("render")
         # Measure useful frame work before the FPS limiter sleeps. This keeps
         # Auto quality decisions independent of the configured render cap.
-        work_seconds = max(0.0, __import__("time").perf_counter() - frame_started)
+        work_seconds = max(0.0, perf_counter() - frame_started)
         self.frame_monitor.add_frame(work_seconds)
         if self.state == "playing" and self.settings.get("auto_quality", True):
             next_quality = self.auto_quality.update(
@@ -540,6 +541,7 @@ class Game:
             if next_quality is not None and self.renderer is not None:
                 self._effective_quality = next_quality
                 self.renderer._apply_quality(next_quality)
+                self.renderer.set_post_fx(self.settings.get("post_fx"))
                 print(f"[Auto Graphics] Quality adjusted to "
                       f"{config.QUALITY[next_quality]}")
         self.clock.tick(config.MAX_RENDER_FPS)
@@ -561,6 +563,11 @@ class Game:
         if event.type == pygame.KEYDOWN and event.key == pygame.K_F3:
             self.settings["auto_quality"] = not self.settings.get(
                 "auto_quality", True)
+            if not self.settings["auto_quality"]:
+                self._effective_quality = int(self.settings["quality"])
+                if self.renderer is not None:
+                    self.renderer._apply_quality(self._effective_quality)
+                    self.renderer.set_post_fx(self.settings.get("post_fx"))
             self.auto_quality.reset(self._effective_quality)
             state = "ON" if self.settings["auto_quality"] else "OFF"
             if self.progression is not None and self.state == "playing":
