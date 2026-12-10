@@ -72,7 +72,7 @@ class SettingsMenu:
             right_x, top + 3 * (button_h + button_gap) - 3, button_w,
             button_h, lambda: None)
 
-        controls_y = top + 4 * (button_h + button_gap) + 12
+        controls_y = top + 3 * (button_h + button_gap) + 12
         controls_h = max(104, min(142, h - controls_y - 112))
         self.controls_rect = pygame.Rect(right_x, controls_y,
                                          right_w, controls_h)
@@ -86,10 +86,6 @@ class SettingsMenu:
         index = max(0, min(len(config.QUALITY) - 1,
                            int(self.settings.get("quality", 1))))
         return config.QUALITY[index].upper()
-
-    def _pf_label(self) -> str:
-        v = self.settings.get("post_fx")
-        return {None: "Auto", True: "On", False: "Off"}[v]
 
     def set_back_target(self, target: str) -> None:
         self._back_target = target
@@ -142,11 +138,6 @@ class SettingsMenu:
                     self.settings["quality"] = next_quality
                 self._refresh_labels()
                 self._apply_live()
-            elif self.pf_button.rect.collidepoint(event.pos):
-                cur = self.settings.get("post_fx")
-                self.settings["post_fx"] = True if cur is None else (False if cur else None)
-                self._refresh_labels()
-                self._apply_live()
             elif self.back.rect.collidepoint(event.pos):
                 return "back"
         return None
@@ -159,7 +150,6 @@ class SettingsMenu:
         self.res_button.label = "RESOLUTION   " + self.RES_NAMES[self.settings.get("resolution", 1)]
         self.fs_button.label = "FULLSCREEN   " + ("ON" if self.settings.get("fullscreen") else "OFF")
         self.q_button.label = "GRAPHICS   " + self._quality_label()
-        self.pf_button.label = "POST PROCESSING   " + self._pf_label().upper()
 
     def draw(self, screen, fonts: FontSet) -> None:
         w, h = screen.get_size()
@@ -201,8 +191,7 @@ class SettingsMenu:
 
         for slider in self.sliders:
             slider.draw(screen, fonts)
-        for button in (self.res_button, self.fs_button, self.q_button,
-                       self.pf_button):
+        for button in (self.res_button, self.fs_button, self.q_button):
             button.draw(screen, fonts)
 
         # Dedicated control legend, below the display buttons.
