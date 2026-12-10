@@ -530,8 +530,10 @@ class Game:
         self._render()
         if prof.enabled:
             prof.record("render")
-        # Measure useful frame work before the FPS limiter sleeps. This keeps
-        # Auto quality decisions independent of the configured render cap.
+        self.clock.tick(config.MAX_RENDER_FPS)
+        pygame.display.flip()
+        # Measure simulation, rendering and display presentation, but not
+        # intentional FPS-cap sleep. This keeps Auto independent of the cap.
         work_seconds = max(0.0, perf_counter() - frame_started)
         self.frame_monitor.add_frame(work_seconds)
         if self.state == "playing" and self.settings.get("auto_quality", True):
@@ -544,8 +546,6 @@ class Game:
                 self.renderer.set_post_fx(self.settings.get("post_fx"))
                 print(f"[Auto Graphics] Quality adjusted to "
                       f"{config.QUALITY[next_quality]}")
-        self.clock.tick(config.MAX_RENDER_FPS)
-        pygame.display.flip()
         self.input.end_frame()
         if prof.enabled:
             prof.record("present")
