@@ -313,22 +313,7 @@ Compile-check the Python source files:
 python -m compileall -q .
 ```
 
-Run the lightweight rendering benchmark
-on the target machine with:
-
-```powershell
-python tools/benchmark_game.py
-```
-
-This reports average, median, and 95th-percentile post-processing time for
-Medium, High, and Ultra. It measures the post-processing stage rather than
-claiming a full-game FPS result; GPU readback overhead can make the CPU path
-faster on some integrated graphics systems.
-
-The game also prepares changed Python bytecode during its startup loading screen,
-validates/compiles available GLSL shaders before the menu, and prebuilds the
-procedural asset groups. These steps are non-fatal: if a graphics context or
-shader is unavailable, the game uses its CPU/NumPy fallback.
+Use **F1** to inspect the live renderer counters and **F2** to print subsystem timings, frame-time percentiles, estimated 1%-low FPS, and process memory (where available). The game prebuilds Python bytecode and procedural assets during startup; no graphics context or shader compilation is performed.
 
 **Automatic graphics quality** is enabled by default. It lowers the active
 quality only after sustained frame-work pressure and restores it gradually
