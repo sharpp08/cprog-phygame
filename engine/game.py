@@ -25,7 +25,6 @@ from systems.horde_director import HordeDirector
 from systems.survival import SurvivalSystem
 from systems.survival_events import SurvivalEventDirector
 from systems.save_manager import SaveManager
-from graphics.shader_manager import build_manager
 from graphics.startup_optimizer import prepare_startup
 from profiling.auto_quality import AutoQualityController
 from profiling.performance_monitor import FramePaceMonitor
@@ -52,7 +51,7 @@ class Game:
             "master": config.MASTER_VOL, "music": config.MUSIC_VOL,
             "sfx": config.SFX_VOL, "resolution": config.DEFAULT_RESOLUTION,
             "fullscreen": config.FULLSCREEN, "quality": 2,
-            "zoom": config.DEFAULT_ZOOM, "post_fx": True,
+            "zoom": config.DEFAULT_ZOOM,
             "auto_quality": True,
         }
         self._settings_path = os.path.join(config.SAVE_DIR, "settings.json")
@@ -60,11 +59,6 @@ class Game:
         self.audio = AudioManager()
         self.assets = AssetManager()
         self.particles = ParticleSystem()
-        # Pre-compile the GLSL post-processing shaders at startup so no
-        # shader work ever happens inside the gameplay loop.  The live
-        # context is only used when ModernGL works on this machine; the
-        # NumPy post pipeline stays the guaranteed fallback.
-        self.shaders = None
         self.input = InputManager()
         self.save_manager = SaveManager()
         self.fonts = FontSet()
@@ -132,9 +126,6 @@ class Game:
             if "zoom" in saved:
                 self.settings["zoom"] = max(config.ZOOM_MIN, min(
                     config.ZOOM_MAX, float(saved["zoom"])))
-            # Migrate legacy settings that stored post_fx=False. Essential
-            # cinematic processing remains enabled at every quality.
-            self.settings["post_fx"] = True
             if "auto_quality" in saved:
                 self.settings["auto_quality"] = bool(saved["auto_quality"])
         except (OSError, ValueError, TypeError, json.JSONDecodeError):
@@ -156,15 +147,12 @@ class Game:
 
     # ------------------------------------------------------------------
     def apply_settings(self, apply_window: bool = True) -> None:
-        # Normalize legacy preferences before applying any display settings.
-        self.settings["post_fx"] = True
         self.assets.set_quality(int(self.settings["quality"]))
         if self.cam is not None:
             self.cam.set_zoom(float(self.settings["zoom"]))
         if self.renderer is not None:
             self.renderer._apply_quality(int(self.settings["quality"]))
-            self.renderer.set_post_fx(self.settings.get("post_fx"))
-        self._effective_quality = int(self.settings["quality"])
+            self._effective_quality = int(self.settings["quality"])
         self.auto_quality.reset(self._effective_quality)
         if apply_window:
             self.window.set_mode(self.settings["resolution"],
@@ -176,8 +164,7 @@ class Game:
             w, h = self.screen.get_size()
             self.loading_screen = LoadingScreen(w, h)
             if self.renderer is not None:
-                self.renderer.set_post_fx(self.settings.get("post_fx"))
-            self.main_menu = MainMenu(w, h, self.save_manager.has_save())
+                    self.main_menu = MainMenu(w, h, self.save_manager.has_save())
             if self.hud is not None:
                 self.hud.set_size(w, h)
             if self.pause_menu is not None:
@@ -276,9 +263,8 @@ class Game:
         self.cam.set_target(self.player.x, self.player.y)
         self.cam.clamp(0, 0, self.wm.world.W, self.wm.world.H)
         self.renderer = Renderer(self.screen, self.cam, self.assets,
-                                 self.particles, self.shaders)
+                                 self.particles)
         self.renderer._apply_quality(int(self.settings["quality"]))
-        self.renderer.set_post_fx(self.settings.get("post_fx"))
         self._effective_quality = int(self.settings["quality"])
         self.auto_quality.reset(self._effective_quality)
         self.renderer.weather.set_audio(self.audio)
@@ -413,9 +399,8 @@ class Game:
         self.cam.set_target(self.player.x, self.player.y)
         self.cam.clamp(0, 0, self.wm.world.W, self.wm.world.H)
         self.renderer = Renderer(self.screen, self.cam, self.assets,
-                                 self.particles, self.shaders)
+                                 self.particles)
         self.renderer._apply_quality(int(self.settings["quality"]))
-        self.renderer.set_post_fx(self.settings.get("post_fx"))
         self.renderer.weather.set_audio(self.audio)
         w, h = self.screen.get_size()
         self.renderer.W, self.renderer.H = w, h
@@ -429,7 +414,6 @@ class Game:
         self.settings.update({k: v for k, v in
                               data.get("settings", {}).items()
                               if k in self.settings})
-        self.settings["post_fx"] = True
         self._present()
         self._crossfade(self._render, duration=0.6)
         return True
@@ -490,12 +474,6 @@ class Game:
         else:
             detail = startup["python_error"] or "one or more modules could not be compiled"
             print(f"[Startup] Python precompile warning: {detail}")
-        self.shaders = build_manager(live=True)
-        if self.shaders.errors:
-            for error in self.shaders.errors:
-                print(f"[Graphics] {error}")
-        print("[Graphics] GLSL GPU path: " +
-              ("available" if self.shaders.gl_available else "CPU fallback"))
         self.assets.build()
         print("[Assets] Prebuilt asset groups: " + ", ".join(
             f"{name}={ms:.1f}ms" for name, ms in self.assets.build_timings.items()))
@@ -504,10 +482,6 @@ class Game:
         while self.running:
             self._frame()
         self._save_user_settings()
-        if self.renderer is not None:
-            self.renderer.post.release_gl()
-        if self.shaders is not None:
-            self.shaders.release()
         pygame.quit()
 
     # ------------------------------------------------------------------
@@ -552,7 +526,6 @@ class Game:
                 self._effective_quality)
             if next_quality is not None and self.renderer is not None:
                 self._effective_quality = next_quality
-                # Preset changes must not forcibly disable the shader chain.
                 self.renderer._apply_quality(next_quality)
                 print(f"[Auto Graphics] Quality adjusted to "
                       f"{config.QUALITY[next_quality]}")
@@ -576,7 +549,6 @@ class Game:
             if not self.settings["auto_quality"]:
                 self._effective_quality = int(self.settings["quality"])
                 if self.renderer is not None:
-                    # Restore the preferred preset without disabling shaders.
                     self.renderer._apply_quality(self._effective_quality)
             self.auto_quality.reset(self._effective_quality)
             if self.settings_menu is not None:
@@ -845,7 +817,6 @@ class Game:
                     self.audio.play("forest_whisper")
                 if self.renderer is not None:
                     # A restrained visual sting; keep the scene sharp.
-                    self.renderer.post.on_event(1.0)
                     self.renderer.shake.add(2.5, 0.8)
         # Sustained gunfire draws a delayed horde from distant spawn lanes.
         if self.hordes is not None:
