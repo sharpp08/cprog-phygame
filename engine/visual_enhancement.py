@@ -1,10 +1,4 @@
-"""Cached low-resolution lighting and atmospheric post effects.
-
-This module deliberately stays in Pygame's software-surface pipeline. It
-builds expensive radial/vignette textures once, then reuses fixed-size
-surfaces so the renderer does not allocate full-screen NumPy arrays every
-frame. Quality levels: 0=low, 1=medium, 2=high.
-"""
+"""Cached Pygame lighting and flashlight effects."""
 from __future__ import annotations
 
 import math
@@ -47,8 +41,6 @@ class VisualEnhancement:
                                          pygame.SRCALPHA)
         self._blur_mask = pygame.Surface((self._bw, self._bh),
                                          pygame.SRCALPHA)
-        self._vignette = self._build_vignette()
-        self._grain = self._build_grain()
         self._radials: dict[int, pygame.Surface] = {}
         self._last_size = (self.width, self.height)
 
@@ -57,34 +49,6 @@ class VisualEnhancement:
         if size == self._last_size:
             return
         self.__init__(*size)
-
-    def _build_vignette(self) -> pygame.Surface:
-        w, h = self.width, self.height
-        yy, xx = np.mgrid[0:h, 0:w]
-        nx = (xx - w * 0.5) / max(1.0, w * 0.5)
-        ny = (yy - h * 0.5) / max(1.0, h * 0.5)
-        radius = np.sqrt(nx * nx + ny * ny)
-        alpha = np.clip((radius - 0.30) / 0.78, 0.0, 1.0) ** 1.7
-        rgba = np.zeros((h, w, 4), dtype=np.uint8)
-        rgba[..., 0] = 1
-        rgba[..., 1] = 3
-        rgba[..., 2] = 9
-        rgba[..., 3] = (alpha * 112).astype(np.uint8)
-        return pygame.image.frombuffer(rgba.tobytes(), (w, h),
-                                       "RGBA").convert_alpha()
-
-    def _build_grain(self) -> pygame.Surface:
-        """Build one full-frame, low-opacity grain texture at startup."""
-        rng = np.random.default_rng(731)
-        w, h = self.width, self.height
-        rgba = np.zeros((h, w, 4), dtype=np.uint8)
-        values = rng.integers(90, 240, size=(h, w), dtype=np.uint8)
-        rgba[..., 0] = values
-        rgba[..., 1] = values
-        rgba[..., 2] = values
-        rgba[..., 3] = rng.integers(0, 15, size=(h, w), dtype=np.uint8)
-        return pygame.image.frombuffer(rgba.tobytes(), (w, h),
-                                       "RGBA").convert_alpha()
 
     def _radial(self, radius: int) -> pygame.Surface:
         radius = max(8, min(220, int(radius)))
@@ -101,45 +65,6 @@ class VisualEnhancement:
                                          "RGBA").convert_alpha()
         self._radials[radius] = radial
         return radial
-
-    def _apply_dark_edge_blur(self, screen: pygame.Surface, cam,
-                              player, quality: int) -> None:
-        """Softly defocus the distant environment while keeping the player sharp."""
-        # An 1/8-resolution copy gives an inexpensive optical defocus.
-        pygame.transform.smoothscale(
-            screen, (self._bw, self._bh), self._blur_small)
-        pygame.transform.smoothscale(
-            self._blur_small, (self.width, self.height), self._blur_full)
-
-        sx, sy = cam.iso_to_screen(player.x, player.y, getattr(player, "z", 0.0))
-        cx = int(sx * self._bw / self.width)
-        cy = int(sy * self._bh / self.height)
-        # Keep the full player sprite sharp, not just the feet/pivot.
-        # The blur is only allowed to fade in well beyond the character.
-        # The projected player sprite can be substantially taller than
-        # its ground pivot, especially while running or crouching. Protect a
-        # generous screen-space radius around the pivot so the blur never
-        # washes over the character; only distant scenery is defocused.
-        zoom = max(0.4, float(getattr(cam, "zoom", 1.0)))
-        inner = max(24, int(240 * zoom * self._bw / self.width))
-        outer = max(inner + 12, int(430 * zoom * self._bw / self.width))
-        # Blend strongly toward the low-resolution image at long range.
-        # The 1/8-resolution copy provides the actual defocus; this alpha
-        # controls how clearly that blur reads in the distant environment.
-        max_alpha = (145, 165, 185, 200)[max(0, min(3, int(quality)))]
-
-        self._blur_mask.fill((255, 255, 255, max_alpha))
-        # The player-safe center must have ZERO blur opacity. Draw the
-        # outer-to-inner circles with decreasing alpha so the mask fades
-        # smoothly from the fully sharp inner area to the blurred distance.
-        for step in range(12, -1, -1):
-            radius = inner + int((outer - inner) * step / 12)
-            alpha = int(max_alpha * step / 12.0)
-            pygame.draw.circle(self._blur_mask, (255, 255, 255, alpha),
-                               (cx, cy), radius)
-        self._blur_full.blit(
-            self._blur_mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-        screen.blit(self._blur_full, (0, 0))
 
     def apply_lighting(self, screen: pygame.Surface, cam, world,
                        player, quality: int,
@@ -173,8 +98,6 @@ class VisualEnhancement:
         self._shade.fill((1, 2, 6, alpha))
         # The distant, unseen world loses detail gradually instead of ending
         # at a harsh black cutoff. The immediate player area stays crisp.
-        if player is not None and not getattr(player, "flashlight_on", True):
-            self._apply_dark_edge_blur(screen, cam, player, quality)
         zoom = max(0.4, float(cam.zoom))
         lights = []
         for i, (wx, wy, radius, intensity) in enumerate(
@@ -310,9 +233,3 @@ class VisualEnhancement:
                 self._beam_core_full, (0, 0),
                 special_flags=pygame.BLEND_RGBA_SUB)
         screen.blit(self._shade_full, (0, 0))
-        screen.blit(self._vignette, (0, 0))
-
-    def draw_grain(self, screen: pygame.Surface, quality: int) -> None:
-        """Apply subtle film grain without generating screen-space mist puffs."""
-        if quality >= 2:
-            screen.blit(self._grain, (0, 0))
