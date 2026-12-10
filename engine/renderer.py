@@ -39,7 +39,6 @@ class Renderer:
         # Lightweight camera feedback and weather; no post-processing.
         self.shake = ScreenShake()
         self._damage_flash = 0.0
-        self._damage_overlay = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self.weather = Weather(seed=1)
         self._battery = 100.0
         self._last_hp: Optional[float] = None
@@ -52,9 +51,6 @@ class Renderer:
         pygame.draw.ellipse(self._lightning_glow, (190, 220, 255, 255),
                             self._lightning_glow.get_rect())
         self._lightning_tint = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
-        self._edge_fill = pygame.Surface((self.W, self.H))
-        self._damage_overlay = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
-        self._damage_overlay = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self._lightning_strike = None   # world-space (x, y), never screen-locked
         # Bounded caches prevent transformed surfaces accumulating forever.
         self._shadow_cache = LRUCache(max_entries=128)
@@ -103,7 +99,7 @@ class Renderer:
         self._weather_tint = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self._lightning_flash = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self._lightning_tint = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
-        self._edge_fill = pygame.Surface((self.W, self.H))
+        self._damage_overlay = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
 
     def _scale_sprite(self, spr: pygame.Surface, zoom=None):
         """Return a cached sprite scaled to the current isometric camera zoom."""
