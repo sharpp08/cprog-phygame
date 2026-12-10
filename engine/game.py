@@ -367,8 +367,6 @@ class Game:
         self.combat = CombatSystem(self.wm.grid)
         self.progression = Progression()
         self.survival = SurvivalSystem()
-        self.story = StorySystem(self.wm.world)
-        self.exploration = ExplorationSystem(self.wm.world, self.wm.grid)
         self.horror = HorrorDirector()
         self.hordes = HordeDirector()
         sd = data.get("survival", {})
