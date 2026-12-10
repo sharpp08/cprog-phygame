@@ -177,7 +177,14 @@ class ParticleSystem:
             elif p.kind == "dust":
                 p.x += (w * 0.5 + math.sin(p.life * 0.9) * 0.15) * dt
                 p.fade = 0.35 + 0.3 * abs(math.sin(p.life * 1.3))
-        self.particles = [p for p in self.particles if p.alive]
+        # Compact the existing list in place. Rebuilding a new list on
+        # every fixed simulation tick created avoidable short-lived garbage.
+        alive_count = 0
+        for particle in self.particles:
+            if particle.alive:
+                self.particles[alive_count] = particle
+                alive_count += 1
+        del self.particles[alive_count:]
         if world is not None:
             self._ff_timer -= dt
             if self._ff_timer <= 0:
