@@ -17,7 +17,7 @@ class InventoryMenu:
         self._slots = []
         self._slot_indices = []
 
-    def _items(self, player, survival, story):
+    def _items(self, player, survival):
         items = []
         for index, weapon in enumerate(player.weapons):
             items.append({
@@ -43,15 +43,6 @@ class InventoryMenu:
                 "detail": "A dwindling light source. Press F to toggle it.",
                 "action": "STATUS",
             })
-        if story is not None:
-            found = len(story.discovered)
-            total = len(story.clues)
-            items.append({
-                "kind": "key", "name": "FIELD NOTES",
-                "count": f"{found} / {total} CLUES",
-                "detail": "Evidence and fragments collected during the investigation.",
-                "action": "INSPECT",
-            })
         return items
 
     def _perform(self, item, player, survival, audio):
@@ -75,14 +66,12 @@ class InventoryMenu:
                 self.message = "NO SPARE CELL OR BATTERY IS ALREADY FULL"
         elif kind == "grenade":
             self.message = "PRESS G DURING GAMEPLAY TO THROW A GRENADE"
-        elif kind == "key":
-            self.message = "FIELD NOTES ARE STORED IN YOUR JOURNAL"
         else:
             self.message = item["detail"]
         audio.play("item_select")
 
-    def handle(self, event, player, survival, story, audio):
-        items = self._items(player, survival, story)
+    def handle(self, event, player, survival, audio):
+        items = self._items(player, survival)
         if items:
             self.selected = max(0, min(self.selected, len(items) - 1))
         if event.type == pygame.KEYDOWN:
@@ -110,8 +99,8 @@ class InventoryMenu:
                 return "close"
         return None
 
-    def draw(self, screen, player, survival, story):
-        items = self._items(player, survival, story)
+    def draw(self, screen, player, survival):
+        items = self._items(player, survival)
         overlay = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         overlay.fill((2, 5, 6, 218))
         screen.blit(overlay, (0, 0))
@@ -124,7 +113,7 @@ class InventoryMenu:
         pygame.draw.rect(screen, (91, 111, 91), panel, 1, border_radius=10)
         text(screen, self.fonts, "FIELD INVENTORY", panel.x + 30, panel.y + 38,
              32, (226, 216, 184), "left", True)
-        text(screen, self.fonts, "SCAVENGED SUPPLIES  /  EQUIPMENT  /  EVIDENCE",
+        text(screen, self.fonts, "SCAVENGED SUPPLIES  /  WEAPONS  /  EQUIPMENT",
              panel.x + 32, panel.y + 68, 14, (132, 153, 135), "left")
         pygame.draw.line(screen, (78, 91, 76), (panel.x + 26, panel.y + 88),
                          (panel.right - 26, panel.y + 88), 1)
