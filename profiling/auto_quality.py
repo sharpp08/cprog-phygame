@@ -10,8 +10,8 @@ class AutoQualityController:
     It never changes simulation speed or gameplay rules.
     """
 
-    def __init__(self, degrade_ms: float = 18.0,
-                 recover_ms: float = 13.0, down_frames: int = 90,
+    def __init__(self, degrade_ms: float = 16.7,
+                 recover_ms: float = 12.5, down_frames: int = 90,
                  up_frames: int = 480, cooldown_frames: int = 180) -> None:
         self.degrade_ms = max(1.0, float(degrade_ms))
         self.recover_ms = max(0.5, min(float(recover_ms), self.degrade_ms))
