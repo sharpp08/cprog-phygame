@@ -69,7 +69,7 @@ class Radar:
         self._map_rect = pygame.Rect(0, 0, mw, mh)
         self._world_key = (id(world), world.W, world.H)
 
-    def draw(self, screen, world, player, zombies=(), exploration=None) -> None:
+    def draw(self, screen, world, player, zombies=()) -> None:
         key = (id(world), world.W, world.H)
         if self._world_key != key or self._terrain is None:
             self._build_terrain(world)
@@ -100,11 +100,6 @@ class Radar:
         ):
             pygame.draw.circle(screen, color, point(*pos), radius)
 
-        # Exploration markers appear only after discovery or when nearby.
-        if exploration is not None:
-            for site in exploration.visible_sites(player):
-                color = (195, 165, 105) if site["id"] != "ritual_site" else (170, 105, 175)
-                pygame.draw.circle(screen, color, point(*site["pos"]), 3)
 
         # Nearby active infected produce animated red threat pings.
         nearby_threats = []

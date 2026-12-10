@@ -21,9 +21,8 @@ from systems.inventory import apply_pickup
 from systems.progression import Progression
 from systems.horror_director import HorrorDirector
 from systems.horde_director import HordeDirector
-from systems.storytelling import StorySystem
-from systems.exploration import ExplorationSystem
 from systems.survival import SurvivalSystem
+from systems.survival_events import SurvivalEventDirector
 from systems.save_manager import SaveManager
 from graphics.shader_manager import build_manager
 from ui.game_over import GameOver
@@ -95,8 +94,7 @@ class Game:
         self.combat: Optional[CombatSystem] = None
         self.progression: Optional[Progression] = None
         self.survival: Optional[SurvivalSystem] = None
-        self.story: Optional[StorySystem] = None
-        self.exploration: Optional[ExplorationSystem] = None
+        self.events: Optional[SurvivalEventDirector] = None
         self.horror: Optional[HorrorDirector] = None
         self.hordes: Optional[HordeDirector] = None
         self._prev_hp = 0.0
@@ -254,9 +252,8 @@ class Game:
         self.combat = CombatSystem(self.wm.grid)
         self.progression = Progression()
         self.survival = SurvivalSystem()
+        self.events = SurvivalEventDirector()
         self.player.flashlight_on = self.survival.flashlight_on
-        self.story = StorySystem(self.wm.world)
-        self.exploration = ExplorationSystem(self.wm.world, self.wm.grid)
         self.horror = HorrorDirector()
         self.hordes = HordeDirector()
         self.cam = Camera(*self.screen.get_size(),
@@ -277,7 +274,7 @@ class Game:
         self.state = "playing"
         self.save_manager.delete()
         self.audio.play_music("ambient")
-        self.progression.notify("Find the ancient shrine. Follow the path.")
+        self.progression.notify("Survive the forest. Scavenge what you need.")
         # Ease into the first gameplay frame instead of popping.
         self._present()
         self._crossfade(self._render, duration=0.6)
@@ -373,13 +370,9 @@ class Game:
         self.combat = CombatSystem(self.wm.grid)
         self.progression = Progression()
         self.survival = SurvivalSystem()
-        self.story = StorySystem(self.wm.world)
-        self.exploration = ExplorationSystem(self.wm.world, self.wm.grid)
+        self.events = SurvivalEventDirector()
         self.horror = HorrorDirector()
         self.hordes = HordeDirector()
-        self.story.discovered.update(pg.get("clues", []))
-        if self.exploration is not None:
-            self.exploration.restore(data.get("exploration", {}))
         sd = data.get("survival", {})
         self.survival.stamina = float(sd.get("stamina", 100.0))
         self.survival.scrap = int(sd.get("scrap", 0))
@@ -393,15 +386,11 @@ class Game:
         self.survival.food = max(0, min(9, int(sd.get("food", 2))))
         self.survival.water = max(0, min(9, int(sd.get("water", 2))))
         self.player.flashlight_on = self.survival.flashlight_on
-        self.progression.phase = pg.get("phase", "explore")
         self.progression.state = "playing"
         self.progression.score = pg.get("score", 0)
         self.progression.kills = pg.get("kills", 0)
         self.progression.time = pg.get("time", 0.0)
-        self.progression.wave = pg.get("wave", 0)
-        self.progression.shrine_reached = pg.get("shrine_reached", False)
-        if self.progression.phase == "shrine":
-            self.progression.objective = "Survive the final waves at the shrine"
+        self.progression.wave = max(1, int(pg.get("wave", 1)))
         self.cam = Camera(*self.screen.get_size(),
                           zoom=self.settings["zoom"])
         self.cam.set_target(self.player.x, self.player.y)
@@ -431,8 +420,7 @@ class Game:
     def _enter_gameover(self) -> None:
         self.state = "gameover"
         self.game_over = GameOver(*self.screen.get_size())
-        if self.progression.state == "won" and self.story is not None:
-            self.game_over.ending_title, self.game_over.ending_subtitle = self.story.ending()
+        self._run_records = self.save_manager.record_run(self.progression)
         self.audio.stop_music()
         # A lost run must not be offered as a resumable Continue save with
         # zero HP. Progress is saved only when the player deliberately
@@ -557,18 +545,6 @@ class Game:
                     self.player.flashlight_on = enabled
                     self.progression.notify(
                         "Flashlight ON" if enabled else "Flashlight OFF", 1.5)
-            if event.type == pygame.KEYDOWN and event.key == pygame.K_e:
-                if self.story is not None:
-                    site_result = (self.exploration.interact(
-                        self.player.x, self.player.y, self.survival,
-                        self.player)
-                        if self.exploration is not None else None)
-                    if site_result:
-                        self.progression.notify(site_result, 5.0)
-                    else:
-                        clue = self.story.interact(self.player.x, self.player.y)
-                        if clue:
-                            self.progression.notify(clue["text"], 6.0)
             if event.type == pygame.KEYDOWN and event.key == pygame.K_b:
                 if self.survival and self.survival.replace_battery():
                     self.player.flashlight_on = self.survival.flashlight_on
@@ -613,7 +589,7 @@ class Game:
         elif self.state == "inventory":
             if self.inventory_menu is not None:
                 result = self.inventory_menu.handle(
-                    event, self.player, self.survival, self.story, self.audio)
+                    event, self.player, self.survival, self.audio)
                 if result == "close":
                     self.inventory_menu = None
                     self.state = "playing"
@@ -688,8 +664,7 @@ class Game:
         if self.player is not None and self.progression is not None \
                 and self.progression.state == "playing":
             self.save_manager.save(self.player, self.progression,
-                                   self.settings, self.story, self.survival,
-                                   self.exploration)
+                                   self.settings, self.survival)
         self.audio.stop_rain()
         self.state = "menu"
         self.settings_menu = None
@@ -782,11 +757,9 @@ class Game:
             apply_pickup(player, p, self.audio, self.survival)
         # progression + world + particles
         self.progression.update(dt, player, self.wm.controller, self.wm.world)
-        if self.exploration is not None:
-            event_text = self.exploration.update(dt, player, self.progression,
-                                                 self.wm.controller)
-            if event_text and self.renderer is not None:
-                self.renderer.post.on_event(0.35)
+        self.wm.update_supply_respawn(dt, player)
+        if self.events is not None:
+            self.events.update(dt, player, self.wm, self.progression)
         if self.horror is not None:
             horror_msg = self.horror.update(
                 dt, player, self.wm.controller, self.progression,
@@ -830,8 +803,7 @@ class Game:
             self.hud.damage_pulse(1.0)
         self._prev_hp = player.hp
         # lose / win
-        if self.progression.check_lose(player) or \
-                self.progression.state == "won":
+        if self.progression.check_lose(player):
             self._enter_gameover()
 
     def _update_survival_audio(self, dt: float, player) -> None:
@@ -865,8 +837,7 @@ class Game:
                 close += 1
                 if d2 < 25.0 or z.state in ("attack", "pursue", "investigate"):
                     close += 1
-        in_combat = close >= 3 or (self.progression.phase == "shrine"
-                                   and self.wm.controller.alive_count > 0)
+        in_combat = close >= 3
         target = "combat" if in_combat else "ambient"
         if self.audio.playing_music in ("menu", None):
             self.audio.play_music(target)
@@ -885,18 +856,17 @@ class Game:
                                        tension=tension,
                                        grenades=self.combat.grenades)
             self.hud.draw(self.screen, self.player, self.progression,
-                          self.survival, self.story, self.dt,
+                          self.survival, self.dt,
                           horror=self.horror,
                           world=self.wm.world,
-                          zombies=self.wm.controller.zombies,
-                          exploration=self.exploration)
+                          zombies=self.wm.controller.zombies)
             if self.state == "paused" and self.pause_menu is not None:
                 self.pause_menu.draw(self.screen, self.fonts)
             elif self.state == "settings" and self.settings_menu is not None:
                 self.settings_menu.draw(self.screen, self.fonts)
             elif self.state == "inventory" and self.inventory_menu is not None:
                 self.inventory_menu.draw(self.screen, self.player,
-                                         self.survival, self.story)
+                                         self.survival)
         elif self.state == "settings":
             # Settings can be opened directly from the main menu, before a
             # world/renderer exists. Keep the cinematic menu visible beneath
@@ -911,10 +881,10 @@ class Game:
             self._draw_menu_bg()
             self._draw_menu_scene()
         elif self.state == "gameover" and self.game_over is not None:
-            won = self.progression.state == "won"
-            self.game_over.draw(self.screen, self.fonts, won,
-                                self.progression.score, self.progression.kills,
-                                self.progression.time)
+            self.game_over.draw(
+                self.screen, self.fonts, self.progression.wave,
+                self.progression.score, self.progression.kills,
+                self.progression.time, getattr(self, "_run_records", None))
 
     def _draw_menu_bg(self) -> None:
         # The cinematic menu scene is fully painted by MainMenu itself;

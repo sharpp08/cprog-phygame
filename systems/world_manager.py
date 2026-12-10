@@ -23,6 +23,7 @@ class WorldManager:
                                             self.world.W, self.world.H)
         self.pickups: List[Pickup] = \
             [Pickup(x, y, p) for (x, y, p) in self.world.loot]
+        self._supply_respawn_timer = 75.0
         for pickup in self.pickups:
             pickup.z = self.world.height_at(pickup.x, pickup.y) * config.TERRAIN_HEIGHT_SCALE
 
@@ -74,6 +75,46 @@ class WorldManager:
         if best is not None:
             return best
         return float(self.world.start[0]), float(self.world.start[1])
+
+
+    def update_supply_respawn(self, dt: float, player) -> bool:
+        """Replenish scattered survival supplies during long endless runs."""
+        import math
+        import random
+        self._supply_respawn_timer -= max(0.0, min(float(dt), 0.25))
+        if self._supply_respawn_timer > 0.0:
+            return False
+        active = sum(1 for pickup in self.pickups if not pickup.taken)
+        if active >= 10:
+            self._supply_respawn_timer = 35.0
+            return False
+
+        choices = ("ammo_pistol", "ammo_shotgun", "ammo_rifle", "food",
+                   "water", "battery", "medkit", "grenade")
+        position = None
+        for _ in range(100):
+            x = random.randint(2, self.world.W - 3)
+            y = random.randint(2, self.world.H - 3)
+            if self.grid.is_blocked(x, y):
+                continue
+            if math.hypot(x - player.x, y - player.y) < 7.0:
+                continue
+            threatened = any(
+                zombie.alive and math.hypot(x - zombie.x, y - zombie.y) < 3.5
+                for zombie in self.controller.zombies)
+            if threatened:
+                continue
+            position = (float(x) + 0.5, float(y) + 0.5)
+            break
+        if position is None:
+            self._supply_respawn_timer = 20.0
+            return False
+
+        pickup = Pickup(position[0], position[1], random.choice(choices))
+        pickup.z = self.world.height_at(pickup.x, pickup.y) * config.TERRAIN_HEIGHT_SCALE
+        self.pickups.append(pickup)
+        self._supply_respawn_timer = random.uniform(70.0, 105.0)
+        return True
 
     # ------------------------------------------------------------------
     def player_pickup_zone(self, player) -> List[Pickup]:
