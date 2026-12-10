@@ -46,7 +46,7 @@ class GameOver:
         f = self.fonts
         text(screen, f, "YOU DIED", self.W // 2, panel.y + 48, 58,
              (200, 83, 62), "center", True)
-        text(screen, "Your run has ended. The forest is still hungry.",
+        text(screen, f, "Your run has ended. The forest is still hungry.",
              self.W // 2, panel.y + 112, 19, (200, 190, 170), "center")
         survived = max(0, int(time_s))
         duration = f"{survived // 3600:02d}:{(survived // 60) % 60:02d}:{survived % 60:02d}"
