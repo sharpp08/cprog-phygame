@@ -26,8 +26,7 @@ def specs_for(quality: int) -> Dict:
     s = _base()
     if q >= 1:  # MEDIUM
         s.update(particles=0.7, fireflies=True, water_anim=True,
-                 mist=True, sway=True,
-)
+                 mist=True, sway=True)
     if q >= 2:  # HIGH
         s.update(particles=1.0)
     if q >= 3:  # ULTRA
