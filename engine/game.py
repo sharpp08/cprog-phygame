@@ -25,6 +25,9 @@ from systems.survival import SurvivalSystem
 from systems.survival_events import SurvivalEventDirector
 from systems.save_manager import SaveManager
 from graphics.shader_manager import build_manager
+from graphics.startup_optimizer import prepare_startup
+from profiling.auto_quality import AutoQualityController
+from profiling.performance_monitor import FramePaceMonitor
 from ui.game_over import GameOver
 from ui.hud import HUD
 from ui.main_menu import MainMenu
@@ -49,6 +52,7 @@ class Game:
             "sfx": config.SFX_VOL, "resolution": config.DEFAULT_RESOLUTION,
             "fullscreen": config.FULLSCREEN, "quality": 2,
             "zoom": config.DEFAULT_ZOOM, "post_fx": False,
+            "auto_quality": True,
         }
         self._settings_path = os.path.join(config.SAVE_DIR, "settings.json")
         self._load_user_settings()
@@ -66,6 +70,9 @@ class Game:
         # Opt-in subsystem profiler (off by default; F2 toggles + reports).
         from profiling.system_profiler import SystemProfiler
         self.profiler = SystemProfiler(enabled=False)
+        self.frame_monitor = FramePaceMonitor(window=240)
+        self.auto_quality = AutoQualityController()
+        self._effective_quality = int(self.settings["quality"])
 
         self.state = "menu"
         self._settings_return = "menu"
@@ -126,6 +133,8 @@ class Game:
                     config.ZOOM_MAX, float(saved["zoom"])))
             if saved.get("post_fx") in (None, True, False):
                 self.settings["post_fx"] = saved.get("post_fx")
+            if "auto_quality" in saved:
+                self.settings["auto_quality"] = bool(saved["auto_quality"])
         except (OSError, ValueError, TypeError, json.JSONDecodeError):
             pass
 
@@ -151,6 +160,8 @@ class Game:
         if self.renderer is not None:
             self.renderer._apply_quality(int(self.settings["quality"]))
             self.renderer.set_post_fx(self.settings.get("post_fx"))
+        self._effective_quality = int(self.settings["quality"])
+        self.auto_quality.reset(self._effective_quality)
         if apply_window:
             self.window.set_mode(self.settings["resolution"],
                                 self.settings["fullscreen"])
@@ -264,6 +275,8 @@ class Game:
                                  self.particles, self.shaders)
         self.renderer._apply_quality(int(self.settings["quality"]))
         self.renderer.set_post_fx(self.settings.get("post_fx"))
+        self._effective_quality = int(self.settings["quality"])
+        self.auto_quality.reset(self._effective_quality)
         self.renderer.weather.set_audio(self.audio)
         w, h = self.screen.get_size()
         self.renderer.W, self.renderer.H = w, h
@@ -464,8 +477,22 @@ class Game:
         self._init_audio()
         self.loading_screen = LoadingScreen(*self.screen.get_size())
         self._show_loading_screen("INITIALIZING THE FOREST")
+        # Prepare changed Python bytecode and compile/validate GLSL before
+        # entering the menu. Both stages are non-fatal and have CPU fallback.
+        startup = prepare_startup(config.PROJECT_ROOT)
+        if not startup["python_compiled"] and startup["python_error"]:
+            print(f"[Startup] Python precompile warning: {startup['python_error']}")
+        else:
+            print("[Startup] Python bytecode preparation complete")
         self.shaders = build_manager(live=True)
+        if self.shaders.errors:
+            for error in self.shaders.errors:
+                print(f"[Graphics] {error}")
+        print("[Graphics] GLSL GPU path: " +
+              ("available" if self.shaders.gl_available else "CPU fallback"))
         self.assets.build()
+        print("[Assets] Prebuilt asset groups: " + ", ".join(
+            f"{name}={ms:.1f}ms" for name, ms in self.assets.build_timings.items()))
         self.audio.play_music("menu")
         self._transition_loading_to_menu()
         while self.running:
@@ -478,6 +505,7 @@ class Game:
     # ------------------------------------------------------------------
     def _frame(self) -> None:
         prof = self.profiler
+        frame_started = __import__("time").perf_counter()
         prof.begin_frame()
         # Fixed-step simulation keeps movement, collision and animation stable.
         frame_dt = min(max((pygame.time.get_ticks() - self._last) / 1000.0,
@@ -501,6 +529,19 @@ class Game:
         self._render()
         if prof.enabled:
             prof.record("render")
+        # Measure useful frame work before the FPS limiter sleeps. This keeps
+        # Auto quality decisions independent of the configured render cap.
+        work_seconds = max(0.0, __import__("time").perf_counter() - frame_started)
+        self.frame_monitor.add_frame(work_seconds)
+        if self.state == "playing" and self.settings.get("auto_quality", True):
+            next_quality = self.auto_quality.update(
+                work_seconds * 1000.0, int(self.settings["quality"]),
+                self._effective_quality)
+            if next_quality is not None and self.renderer is not None:
+                self._effective_quality = next_quality
+                self.renderer._apply_quality(next_quality)
+                print(f"[Auto Graphics] Quality adjusted to "
+                      f"{config.QUALITY[next_quality]}")
         self.clock.tick(config.MAX_RENDER_FPS)
         pygame.display.flip()
         self.input.end_frame()
@@ -517,6 +558,17 @@ class Game:
             if self.renderer is not None:
                 self.renderer.show_debug = not self.renderer.show_debug
             return
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_F3:
+            self.settings["auto_quality"] = not self.settings.get(
+                "auto_quality", True)
+            self.auto_quality.reset(self._effective_quality)
+            state = "ON" if self.settings["auto_quality"] else "OFF"
+            if self.progression is not None and self.state == "playing":
+                self.progression.notify(f"Automatic graphics: {state}", 1.8)
+            else:
+                print(f"[Auto Graphics] {state}")
+            self._save_user_settings()
+            return
         if event.type == pygame.KEYDOWN and event.key == pygame.K_F2:
             # Toggle the opt-in subsystem profiler and print a ranked report.
             self.profiler.enabled = not self.profiler.enabled
@@ -524,6 +576,7 @@ class Game:
                 self.profiler.reset()
             else:
                 print(self.profiler.report())
+                print(self.frame_monitor.report())
             return
         if self.state == "menu":
             self._handle_menu_result(self.main_menu.handle(event,
