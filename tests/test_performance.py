@@ -10,6 +10,7 @@ from profiling.auto_quality import AutoQualityController
 from profiling.performance_monitor import FramePaceMonitor
 from engine.particles import ParticleSystem
 from graphics import quality_settings
+from graphics.post_processing import PostPipeline
 
 
 class TestFramePaceMonitor(unittest.TestCase):
@@ -74,6 +75,20 @@ class TestShaderQualityPreservation(unittest.TestCase):
         self.assertGreater(specs["grade"], 0.0)
         self.assertGreater(specs["vignette"], 0.0)
         self.assertGreater(specs["grain"], 0.0)
+
+    def test_post_pipeline_stays_enabled_after_quality_and_resize_changes(self):
+        pipeline = PostPipeline(320, 240, quality=0)
+        self.assertTrue(pipeline.enabled)
+        pipeline.resize(640, 360, quality=1)
+        self.assertTrue(pipeline.enabled)
+        pipeline.resize(800, 450, quality=3)
+        self.assertTrue(pipeline.enabled)
+
+    def test_explicit_post_state_is_preserved_across_resize(self):
+        pipeline = PostPipeline(320, 240, quality=2, post_fx=False)
+        self.assertFalse(pipeline.enabled)
+        pipeline.resize(640, 360, quality=1)
+        self.assertFalse(pipeline.enabled)
 
 
 class TestParticleCompaction(unittest.TestCase):
