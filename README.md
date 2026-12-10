@@ -1,9 +1,9 @@
 # 🌲 WHEN THE WOODS BLEED
 ### Isometric 2.5D Zombie Survival Horror
 
-> The forest remembers. The dead awaken. Survival is only the beginning.
+> No rescue is coming. The horde never ends. How long will you survive?
 
-**WHEN THE WOODS BLEED** is an in-development, single-player isometric survival-horror shooter built with Python and Pygame-ce. Explore a hostile forest, manage scarce supplies, fight different infected, and survive the waves around an ancient shrine.
+**WHEN THE WOODS BLEED** is an in-development, single-player isometric survival-horror shooter built with Python and Pygame-ce. Explore a hostile forest, scavenge supplies, fight increasingly dangerous infected, and survive endless waves. The run ends only when the player dies.
 
 > **Development status:** Active development. Features documented here reflect the current project implementation; balance, assets, and controls may change as development continues.
 
@@ -35,15 +35,15 @@
 | Framework | Pygame-ce |
 | Rendering | Software-rendered 2D with optional shader support |
 | Target platform | Windows 10/11 |
-| Game mode | Single-player |
+| Game mode | Single-player endless survival |
 | Simulation target | 60 updates per second; rendering is capped separately |
 | Status | In development |
 
 ## World and Visual Design
 
-The game is set in an overgrown forest surrounding an isolated shrine. Its visual identity uses a dark, moonlit palette with muted greens, deep blue-green shadows, weathered earth, and restrained amber light.
+The game takes place in a vast overgrown forest. Its visual identity uses a dark, moonlit palette with muted greens, deep blue-green shadows, weathered earth, and restrained amber light. Landmarks are environmental set dressing and optional scavenging destinations, never story objectives.
 
-### Forest-shrine environment
+### Endless forest environment
 - **Expanded playable world:** A seeded 96 × 96 tile forest with interconnected trails, remote clearings, multiple ruined sites, and exploration routes.
 - **Physical woodland:** Tree trunks use circular collision, with solid rocks and fallen logs; dense vegetation and roots add traversable ground detail.
 - **Rolling terrain:** A smooth elevation field subtly offsets the ground, characters, and environmental objects.
@@ -59,7 +59,7 @@ The environment is built from procedural and cached game assets rather than usin
 
 ### Main menu atmosphere
 
-The main menu now uses a forest scene that reflects the actual game setting: a moonlit clearing, layered tree silhouettes and trunks, a shrine landmark, a pond, a worn trail, drifting ground fog, and subtle cloud movement. The information panel presents a survival status for the Shrine Sector and the objective to survive the waves. The menu retains **New Game**, **Continue**, **Settings**, and **Exit**.
+The main menu uses a moonlit clearing, layered tree silhouettes, a pond, worn trails, drifting ground fog, and subtle cloud movement. Its status panel presents the endless survival directive. The menu retains **New Game**, **Continue**, **Settings**, and **Exit**.
 
 ## Gameplay Features
 
@@ -87,15 +87,27 @@ Current enemy and horror behaviors include:
 - An adaptive horror director that responds to nearby threats, player condition, ammunition pressure, noise, and survival time.
 - Environmental audio cues and tension/recovery pacing.
 
+### Endless survival loop
+
+- **Infinite waves:** The opening infected are wave 1. Once the active horde is cleared, a short recovery window begins before the next wave.
+- **Escalating pressure:** Wave size and per-enemy health, damage, and movement speed increase progressively. The game has no maximum wave.
+- **Enemy variety:** Faster and specialist infected are introduced as the run progresses, with heavy and armored types appearing later.
+- **Noise attracts hordes:** Sustained gunfire can draw additional infected from safe spawn lanes. Crouching and careful movement remain useful.
+- **Scavenge and craft:** Collect ammunition, food, water, medical supplies, flashlight cells, grenades, and scrap. Use scrap to craft medkits.
+- **Run records:** The game tracks wave, kills, score, and survival time, and saves personal bests between runs.
+- **Death ends the run:** There is no campaign objective, clue hunt, final boss, victory screen, or final wave.
+
 ### Exploration and progression
 
 - Search the forest for pickups and supplies.
-- Investigate discoverable clues at landmarks.
 - Collect scrap from defeated enemies.
 - Craft and use medical supplies.
 - Maintain flashlight charge and replace depleted cells.
 - Save/load support for player progress and survival resources.
-- Shrine-related story outcomes influenced by discovered clues.
+- Endless, progressively harder infected waves with short recovery windows between hordes.
+- Enemy archetypes enter the spawn pool as survival time and wave count increase.
+- Run statistics and persistent personal bests for highest wave, score, survival time, and total kills.
+- Death is the only run-ending condition; there is no final wave, campaign ending, or victory state.
 
 ## Controls
 
@@ -116,7 +128,6 @@ The following are the current keyboard and mouse controls.
 | **G** | Throw grenade |
 | **H** | Use a medkit (restores up to 40 HP) |
 | **C** | Craft a medkit (costs 3 scrap) |
-| **E** | Investigate a nearby story clue |
 | **Esc / P** | Pause or open the pause menu |
 | **F1** | Toggle debug display |
 
@@ -229,7 +240,7 @@ cprog-phygame/
 ├── config.py               # Shared configuration and tuning
 ├── engine/                 # Game loop, camera, renderer, assets, audio, input
 ├── entities/               # Player, enemies, weapons, bullets, pickups
-├── systems/                # Combat, AI, inventory, survival, story, saves
+├── systems/                # Combat, AI, inventory, survival, progression, saves
 ├── world/                  # Map, terrain, environment, obstacles
 ├── ui/                     # Menus, HUD, settings, loading screen
 ├── graphics/               # Shader and post-processing support
@@ -327,5 +338,5 @@ The forest-shrine reference is a visual guide. The playable world is assembled f
 
 <p align="center">
 <strong>WHEN THE WOODS BLEED</strong><br>
-<em>The forest remembers. The dead awaken. Survival is only the beginning.</em>
+<em>No rescue is coming. The horde never ends. How long will you survive?</em>
 </p>
