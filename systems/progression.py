@@ -77,10 +77,10 @@ class Progression:
 
     def start_wave(self, player, controller, world) -> int:
         self.wave += 1
-        self.difficulty_multiplier = 1.0 + min(4.0, (self.wave - 1) * 0.035)
+        self.difficulty_multiplier = 1.0 + (self.wave - 1) * 0.035
         active = self._alive_total(controller)
         capacity = max(0, self.MAX_ACTIVE_WAVE_ENEMIES - active)
-        requested = min(6 + self.wave * 2, 24, capacity)
+        requested = min(6 + self.wave * 2, 32, capacity)
         types = ["regular"] * 6
         if self.wave >= 2:
             types += ["fast", "crawler"]
@@ -111,8 +111,8 @@ class Progression:
             # unchanged for other systems and for future runs.
             zombie.max_hp *= self.difficulty_multiplier
             zombie.hp = zombie.max_hp
-            zombie.damage *= 1.0 + min(1.5, (self.wave - 1) * 0.018)
-            zombie.speed *= 1.0 + min(0.35, (self.wave - 1) * 0.006)
+            zombie.damage *= 1.0 + (self.wave - 1) * 0.018
+            zombie.speed *= 1.0 + min(0.75, (self.wave - 1) * 0.006)
             spawned += 1
         self._intermission = 0.0
         self._wave_notice = True
