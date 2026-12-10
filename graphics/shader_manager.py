@@ -149,7 +149,15 @@ class ShaderManager:
 
     # ------------------------------------------------------------------
     def release(self) -> None:
-        """Free the live GL context (if kept) and its programs."""
+        """Release compiled programs before their owning live GL context."""
+        for program in self.programs.values():
+            try:
+                if program.gl is not None:
+                    program.gl.release()
+            except Exception:
+                pass
+            program.gl = None
+            program.uniforms.clear()
         try:
             if self.ctx is not None:
                 self.ctx.release()
