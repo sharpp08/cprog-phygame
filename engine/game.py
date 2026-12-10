@@ -753,6 +753,7 @@ class Game:
             apply_pickup(player, p, self.audio, self.survival)
         # progression + world + particles
         self.progression.update(dt, player, self.wm.controller, self.wm.world)
+        self.wm.update_supply_respawn(dt, player)
         if self.horror is not None:
             horror_msg = self.horror.update(
                 dt, player, self.wm.controller, self.progression,
