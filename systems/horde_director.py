@@ -6,7 +6,7 @@ import random
 
 
 class HordeDirector:
-    """Turns sustained gunfire into a delayed, fair multi-directional threat."""
+    """Turns sustained noise into delayed, varied threats from safe lanes."""
 
     def __init__(self, seed=None) -> None:
         self.rng = random.Random(seed)
@@ -27,57 +27,59 @@ class HordeDirector:
 
         if self.noise_exposure < 2.2 or self.cooldown > 0:
             return 0
-        # A small early response, with a gradual increase over long runs.
-        requested = 3 + min(5, int(max(0.0, survival_time) / 180.0))
+
+        elapsed = max(0.0, float(survival_time))
+        requested = 3 + min(8, int(elapsed / 150.0))
         active = sum(1 for zombie in controller.zombies if zombie.alive)
-        capacity = max(0, min(requested, 30 - active))
+        capacity = max(0, min(requested, 40 - active))
         if capacity <= 0:
             self.noise_exposure = 0.0
-            self.cooldown = 24.0
+            self.cooldown = 20.0
             return 0
 
         points = list(getattr(controller, "_spawn_points", ()))
         if not points:
             points = [(2, 2), (2, controller.h - 3),
-                      (controller.w - 3, 2),
-                      (controller.w - 3, controller.h - 3)]
+                      (controller.w - 3, 2), (controller.w - 3, controller.h - 3)]
         candidates = []
         for point in points:
             x, y = float(point[0]), float(point[1])
             distance = math.hypot(x - player.x, y - player.y)
-            if 8.0 <= distance <= 22.0:
-                if not controller.grid.is_blocked(int(x), int(y)):
-                    candidates.append((x, y))
-        # Fixed map-edge spawn lanes can be too far away or behind the
-        # survivor. Add clear radial approach points around the current area.
-        for index in range(16):
-            angle = (2.0 * math.pi * index) / 16.0
-            radius = 11.0 + (index % 3) * 2.0
+            if 9.0 <= distance <= 26.0 and not controller.grid.is_blocked(int(x), int(y)):
+                candidates.append((x, y))
+        for index in range(24):
+            angle = math.tau * index / 24.0
+            radius = 12.0 + (index % 4) * 2.0
             x = player.x + math.cos(angle) * radius
             y = player.y + math.sin(angle) * radius
-            if not (1.0 <= x < controller.w - 1
-                    and 1.0 <= y < controller.h - 1):
-                continue
-            if controller.grid.is_blocked(int(x), int(y)):
-                continue
-            candidates.append((x, y))
-        # Prefer different approach directions; never spawn beside the player.
+            if 1.0 <= x < controller.w - 1 and 1.0 <= y < controller.h - 1:
+                if not controller.grid.is_blocked(int(x), int(y)):
+                    candidates.append((x, y))
+
         self.rng.shuffle(candidates)
         chosen = []
         for candidate in candidates:
             if all(math.hypot(candidate[0] - other[0],
-                              candidate[1] - other[1]) >= 5.0
+                              candidate[1] - other[1]) >= 4.0
                    for other in chosen):
                 chosen.append(candidate)
             if len(chosen) >= capacity:
                 break
+
+        pool = ["regular"] * 6 + ["fast", "crawler"]
+        if elapsed >= 180:
+            pool += ["exploder", "stalker"]
+        if elapsed >= 360:
+            pool += ["armored", "screamer"]
+        if elapsed >= 600:
+            pool += ["tank"]
         spawned = 0
-        for index, (x, y) in enumerate(chosen):
-            ztype = "fast" if index == 0 and survival_time > 120 else "regular"
-            controller.add_zombie(None, x, y, ztype)
+        for x, y in chosen:
+            controller.add_zombie(None, x, y, self.rng.choice(pool))
             spawned += 1
+
         self.noise_exposure = 0.0
-        self.cooldown = 48.0
+        self.cooldown = max(24.0, 48.0 - min(16.0, elapsed / 180.0))
         if spawned:
             self.hordes_spawned += 1
         self.last_spawn_count = spawned
