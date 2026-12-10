@@ -52,7 +52,7 @@ class Game:
             "master": config.MASTER_VOL, "music": config.MUSIC_VOL,
             "sfx": config.SFX_VOL, "resolution": config.DEFAULT_RESOLUTION,
             "fullscreen": config.FULLSCREEN, "quality": 2,
-            "zoom": config.DEFAULT_ZOOM, "post_fx": False,
+            "zoom": config.DEFAULT_ZOOM, "post_fx": True,
             "auto_quality": True,
         }
         self._settings_path = os.path.join(config.SAVE_DIR, "settings.json")
@@ -132,8 +132,9 @@ class Game:
             if "zoom" in saved:
                 self.settings["zoom"] = max(config.ZOOM_MIN, min(
                     config.ZOOM_MAX, float(saved["zoom"])))
-            if saved.get("post_fx") in (None, True, False):
-                self.settings["post_fx"] = saved.get("post_fx")
+            # Migrate legacy settings that stored post_fx=False. Essential
+            # cinematic processing remains enabled at every quality.
+            self.settings["post_fx"] = True
             if "auto_quality" in saved:
                 self.settings["auto_quality"] = bool(saved["auto_quality"])
         except (OSError, ValueError, TypeError, json.JSONDecodeError):
@@ -155,6 +156,8 @@ class Game:
 
     # ------------------------------------------------------------------
     def apply_settings(self, apply_window: bool = True) -> None:
+        # Normalize legacy preferences before applying any display settings.
+        self.settings["post_fx"] = True
         self.assets.set_quality(int(self.settings["quality"]))
         if self.cam is not None:
             self.cam.set_zoom(float(self.settings["zoom"]))
@@ -426,6 +429,7 @@ class Game:
         self.settings.update({k: v for k, v in
                               data.get("settings", {}).items()
                               if k in self.settings})
+        self.settings["post_fx"] = True
         self._present()
         self._crossfade(self._render, duration=0.6)
         return True
