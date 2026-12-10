@@ -466,8 +466,8 @@ class Game:
         self._init_audio()
         self.loading_screen = LoadingScreen(*self.screen.get_size())
         self._show_loading_screen("INITIALIZING THE FOREST")
-        # Prepare changed Python bytecode and compile/validate GLSL before
-        # entering the menu. Both stages are non-fatal and have CPU fallback.
+        # Prepare changed Python bytecode before entering the menu. This is
+        # non-fatal and does not initialize graphics APIs.
         startup = prepare_startup(config.PROJECT_ROOT)
         if startup["python_compiled"]:
             print("[Startup] Python bytecode preparation complete")
@@ -841,7 +841,7 @@ class Game:
             self.audio.set_rain(self.renderer.weather.rain_amount)
         # camera follow
         cam.update(self.dt, player.x, player.y)
-        # damage vignette
+        # damage feedback pulse
         if player.hp < self._prev_hp:
             self.hud.damage_pulse(1.0)
         self._prev_hp = player.hp
