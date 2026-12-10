@@ -546,8 +546,8 @@ class Game:
                 self._effective_quality)
             if next_quality is not None and self.renderer is not None:
                 self._effective_quality = next_quality
+                # Preset changes must not forcibly disable the shader chain.
                 self.renderer._apply_quality(next_quality)
-                self.renderer.set_post_fx(self.settings.get("post_fx"))
                 print(f"[Auto Graphics] Quality adjusted to "
                       f"{config.QUALITY[next_quality]}")
         self.input.end_frame()
@@ -570,8 +570,8 @@ class Game:
             if not self.settings["auto_quality"]:
                 self._effective_quality = int(self.settings["quality"])
                 if self.renderer is not None:
+                    # Restore the preferred preset without disabling shaders.
                     self.renderer._apply_quality(self._effective_quality)
-                    self.renderer.set_post_fx(self.settings.get("post_fx"))
             self.auto_quality.reset(self._effective_quality)
             if self.settings_menu is not None:
                 self.settings_menu._refresh_labels()
