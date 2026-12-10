@@ -79,7 +79,7 @@ class TestStartupOptimizer(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             source = os.path.join(root, "sample.py")
             with open(source, "w", encoding="utf-8") as handle:
-                handle.write("VALUE = 42\\n")
+                handle.write("VALUE = 42\n")
             result = prepare_startup(root)
             self.assertTrue(result["python_compiled"])
             self.assertTrue(os.path.exists(
