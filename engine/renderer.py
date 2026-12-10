@@ -97,12 +97,15 @@ class Renderer:
         scale = quality_settings.particle_scale(self.quality)
         self.particles.set_max(int(self.particles.MAX_PARTICLES * scale))
 
-    def set_post_fx(self, mode) -> None:
-        """Apply the settings' Post-FX toggle: None = follow the quality
-        preset, True/False force the pipeline on/off."""
-        enabled = None if mode is None else bool(mode)
+    def set_post_fx(self, mode=None) -> None:
+        """Keep the essential cinematic post-processing chain enabled.
+
+        Legacy settings stored post_fx=False by default, silently bypassing
+        all post effects during ordinary startup. Quality presets may reduce
+        effect intensity, but never disable the chain itself.
+        """
         self.post.resize(self.W, self.H, quality=self.quality,
-                         enabled=enabled)
+                         enabled=True)
 
 
 
