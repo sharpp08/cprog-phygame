@@ -54,49 +54,90 @@ class GpuPostExecutor:
             self.last_error = str(exc)
 
     # ------------------------------------------------------------------
+    @staticmethod
+    def _release_bundle(resources) -> None:
+        """Release framebuffer/VAO owners before their attached resources."""
+        for resource in resources:
+            if resource is None:
+                continue
+            try:
+                resource.release()
+            except Exception:
+                pass
+
+    def _current_resources(self):
+        return [
+            getattr(self, "vao_bloom", None),
+            getattr(self, "vao_comp", None),
+            getattr(self, "fbo_glow", None),
+            getattr(self, "fbo_out", None),
+            getattr(self, "scene_tex", None),
+            getattr(self, "glow_tex", None),
+            getattr(self, "out_tex", None),
+            getattr(self, "_vertex_buffer", None),
+        ]
+
     def _build(self, width: int, height: int, quality: int) -> None:
+        """Build a complete target set before replacing the working one.
+
+        Repeated quality changes and window resizes must not leak old FBOs
+        and textures. Keep the current set alive until the replacement works.
+        """
         ctx = self.mgr.ctx
         if ctx is None:
             raise RuntimeError("no live GL context")
-        self.ctx = ctx
-        self.W = max(32, int(width))
-        self.H = max(32, int(height))
-        self.quality = quality
         p_bloom = self.mgr.live_program("bloom_extract")
         p_comp = self.mgr.live_program("final_composite")
         if p_bloom is None or p_comp is None:
             raise RuntimeError("required GLSL programs missing")
 
-        # fullscreen triangle strip (shared vertex buffer)
-        buf = ctx.buffer(np.array([-1.0, -1.0, 1.0, -1.0, -1.0, 1.0,
-                                    1.0, 1.0], dtype="float32").tobytes())
-        # Each program needs its own VAO: a VAO is bound to a single
-        # program at creation time, and calling vao.render() switches to
-        # that program.  Reusing one VAO for both passes would render
-        # final_composite into the bloom FBO, which samples the
-        # (uninitialised) t_glow texture -> feedback loop of garbage.
-        self.vao_bloom = ctx.vertex_array(p_bloom, [(buf, "2f", "a_pos")],
-                                          mode=moderngl.TRIANGLE_STRIP)
-        self.vao_comp = ctx.vertex_array(p_comp, [(buf, "2f", "a_pos")],
-                                         mode=moderngl.TRIANGLE_STRIP)
+        buf = vao_bloom = vao_comp = None
+        scene_tex = glow_tex = out_tex = None
+        fbo_glow = fbo_out = None
+        try:
+            new_w = max(32, int(width))
+            new_h = max(32, int(height))
+            buf = ctx.buffer(np.array(
+                [-1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, 1.0],
+                dtype="float32").tobytes())
+            # Each program needs its own VAO because VAOs are program-bound.
+            vao_bloom = ctx.vertex_array(
+                p_bloom, [(buf, "2f", "a_pos")],
+                mode=moderngl.TRIANGLE_STRIP)
+            vao_comp = ctx.vertex_array(
+                p_comp, [(buf, "2f", "a_pos")],
+                mode=moderngl.TRIANGLE_STRIP)
 
-        res = quality_settings.fx_downscale(quality)
-        self.gw = max(32, self.W // res)
-        self.gh = max(32, self.H // res)
+            res = quality_settings.fx_downscale(quality)
+            gw = max(32, new_w // res)
+            gh = max(32, new_h // res)
+            scene_tex = ctx.texture((new_w, new_h), 4)
+            glow_tex = ctx.texture((gw, gh), 4)
+            out_tex = ctx.texture((new_w, new_h), 4)
+            glow_tex.write(b"\\x00" * gw * gh * 4)
+            fbo_glow = ctx.framebuffer(color_attachments=glow_tex)
+            fbo_out = ctx.framebuffer(color_attachments=out_tex)
+        except Exception:
+            # Release only the incomplete replacement. The old target set
+            # remains available for diagnostics/recovery.
+            self._release_bundle([
+                vao_bloom, vao_comp, fbo_glow, fbo_out,
+                scene_tex, glow_tex, out_tex, buf,
+            ])
+            raise
 
-        # textures + FBOs
-        self.scene_tex = ctx.texture((self.W, self.H), 4)
-        self.glow_tex = ctx.texture((self.gw, self.gh), 4)
-        self.out_tex = ctx.texture((self.W, self.H), 4)
-        # Zero-fill the glow buffer so that when bloom strength is 0 the
-        # composite pass reads a clean (0,0,0,0) glow instead of garbage
-        # from an uninitialised texture.
-        self.glow_tex.write(b"\x00" * self.gw * self.gh * 4)
-        self.fbo_glow = ctx.framebuffer(color_attachments=self.glow_tex)
-        self.fbo_out = ctx.framebuffer(color_attachments=self.out_tex)
-
-        self.p_bloom = p_bloom
-        self.p_comp = p_comp
+        old_resources = self._current_resources()
+        self.ctx = ctx
+        self.W, self.H = new_w, new_h
+        self.quality = quality
+        self.gw, self.gh = gw, gh
+        self._vertex_buffer = buf
+        self.vao_bloom, self.vao_comp = vao_bloom, vao_comp
+        self.scene_tex, self.glow_tex, self.out_tex = (
+            scene_tex, glow_tex, out_tex)
+        self.fbo_glow, self.fbo_out = fbo_glow, fbo_out
+        self.p_bloom, self.p_comp = p_bloom, p_comp
+        self._release_bundle(old_resources)
 
     # ------------------------------------------------------------------
     def set_quality(self, quality: int) -> None:
@@ -119,6 +160,14 @@ class GpuPostExecutor:
         except Exception as exc:
             self.failed = True
             self.last_error = str(exc)
+
+    def release(self) -> None:
+        """Release this executor's render targets; shader programs are shared."""
+        self._release_bundle(self._current_resources())
+        for name in ("vao_bloom", "vao_comp", "fbo_glow", "fbo_out",
+                     "scene_tex", "glow_tex", "out_tex", "_vertex_buffer"):
+            if hasattr(self, name):
+                delattr(self, name)
 
     # ------------------------------------------------------------------
     def present(self, scene: pygame.Surface, screen: pygame.Surface,
