@@ -596,7 +596,7 @@ class MainMenu:
                              (cx, py + 8), 2)
 
         left = int(self.W * .105)
-        text(screen, fonts, "A SURVIVAL HORROR EXPERIENCE",
+        text(screen, fonts, "ENDLESS ZOMBIE SURVIVAL",
              left, int(self.H * .145), 14, self._GOLD, "left", True)
         text(screen, fonts, "WHEN THE", left, int(self.H * .235),
              max(40, min(68, self.W // 17)), self._INK, "left", True)
@@ -605,7 +605,7 @@ class MainMenu:
         line_y = int(self.H * .385)
         pygame.draw.line(screen, (142, 117, 78), (left, line_y),
                          (left + min(340, int(self.W * .30)), line_y), 2)
-        text(screen, fonts, "THE FOREST REMEMBERS.",
+        text(screen, fonts, "NO END. NO RESCUE.",
              left, int(self.H * .425), 17, self._INK_DIM, "left", True)
         text(screen, fonts, "STAY QUIET. WATCH THE DARK. SURVIVE.",
              left, int(self.H * .462), 12, (113, 133, 117), "left", True)
@@ -638,15 +638,15 @@ class MainMenu:
         pad = 15
         text(screen, fonts, "SURVIVAL STATUS  /  01",
              rx + pad, report_y + 20, 12, (190, 158, 101), "left", True)
-        text(screen, fonts, "SHRINE SECTOR",
+        text(screen, fonts, "THE OVERGROWN FOREST",
              rx + pad, report_y + 47, 21, (218, 207, 170), "left", True)
-        text(screen, fonts, "The forest is overrun.",
+        text(screen, fonts, "Hordes keep coming. How long can you last?",
              rx + pad, report_y + 73, 13, (164, 177, 157), "left")
-        text(screen, fonts, "CURRENT OBJECTIVE",
+        text(screen, fonts, "SURVIVAL DIRECTIVE",
              rx + pad, report_y + 100, 10, (120, 140, 122), "left", True)
-        text(screen, fonts, "FOLLOW THE OLD TRAIL",
+        text(screen, fonts, "SCAVENGE FOR SUPPLIES",
              rx + pad, report_y + 116, 13, (218, 196, 150), "left", True)
-        text(screen, fonts, "REACH THE SHRINE",
+        text(screen, fonts, "SURVIVE EVERY WAVE",
              rx + pad, report_y + 132, 13, (218, 196, 150), "left", True)
 
         label, v, col = self._threat_level()
