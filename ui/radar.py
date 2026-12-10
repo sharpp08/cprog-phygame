@@ -21,7 +21,15 @@ class Radar:
         self._world_key = None
         self._terrain = None
         self._map_rect = None
-        self._font = None
+        # Cached fonts + reusable overlay so the radar never allocates a
+        # surface or rebuilds fonts every frame.
+        self._font = pygame.font.Font(None, 19)
+        self._alert_font = pygame.font.Font(None, 17)
+        self._overlay = pygame.Surface((self.size, self.size), pygame.SRCALPHA)
+        self._overlay.fill((5, 11, 10, 218))
+
+    def set_size(self, w: int, h: int) -> None:
+        self.W, self.H = w, h
 
     @staticmethod
     def world_to_radar(x: float, y: float, world_w: int, world_h: int,
@@ -69,13 +77,10 @@ class Radar:
         x = self.W - self.size - self.margin
         y = self.H - self.size - self.margin
         panel = pygame.Rect(x, y, self.size, self.size)
-        overlay = pygame.Surface(panel.size, pygame.SRCALPHA)
-        overlay.fill((5, 11, 10, 218))
-        screen.blit(overlay, panel.topleft)
+        screen.blit(self._overlay, panel.topleft)
         pygame.draw.rect(screen, (111, 127, 96), panel, 1, border_radius=7)
-        title = pygame.font.Font(None, 19)
-        screen.blit(title.render("FIELD RADAR  [M]", True, (218, 211, 180)),
-                    (x + 9, y + 7))
+        screen.blit(self._font.render("FIELD RADAR  [M]", True,
+                                       (218, 211, 180)), (x + 9, y + 7))
         map_x = x + (self.size - self._terrain.get_width()) // 2
         map_y = y + 27 + (self.size - 30 - self._terrain.get_height()) // 2
         map_rect = pygame.Rect(map_x, map_y, self._terrain.get_width(),
@@ -121,8 +126,7 @@ class Radar:
             pygame.draw.circle(screen, (255, 120, 95), (ex, ey), 1)
 
         if nearby_threats:
-            alert_font = pygame.font.Font(None, 17)
-            alert = alert_font.render(
+            alert = self._alert_font.render(
                 f"THREAT DETECTED  {len(nearby_threats)}", True,
                 (255, 92, 76))
             screen.blit(alert, (x + 9, y + self.size - 19))

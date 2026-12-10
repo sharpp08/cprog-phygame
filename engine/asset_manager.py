@@ -93,12 +93,23 @@ class AssetManager:
         self.spr: Dict[str, pygame.Surface] = {}
         self.frames: Dict[str, Dict[str, list]] = {}
         self.variants: Dict[str, list] = {}
-        self._zoom_cache: Dict[Tuple[str, float], pygame.Surface] = {}
+        # Shared zoom-scaled surface cache (asset_cache.ScaledSurfaceCache)
+        # deduplicates per-frame smoothscale calls across all renderers.
+        from engine.asset_cache import ScaledSurfaceCache
+        self._zoom_cache: ScaledSurfaceCache = ScaledSurfaceCache()
         self.quality = 1
         self._built = False
 
     def set_quality(self, q: int) -> None:
+        old = self.quality
         self.quality = int(q)
+        if old == self.quality:
+            return
+        # A quality change only affects the families that scale with it
+        # (particles / environmental FX).  Terrain, trees and character art
+        # are quality-independent, so we deliberately do NOT regenerate them.
+        from engine.asset_generator import AssetGenerator
+        AssetGenerator(self).regenerate(["fx"])
 
     # ------------------------------------------------------------------
     def build(self) -> None:
@@ -121,36 +132,13 @@ class AssetManager:
         return self.variants.get(prefix, [])
 
     def scaled(self, name: str, zoom: float) -> pygame.Surface:
-        zq = round(zoom, 2)
-        base = self.spr[name]
-        key = (name, zq)
-        if key in self._zoom_cache:
-            return self._zoom_cache[key]
-        sw, sh = base.get_size()
-        if abs(zq - 1.0) < 0.02:
-            surf = base
-        else:
-            surf = pygame.transform.smoothscale(
-                base, (max(2, int(sw * zq)), max(2, int(sh * zq))))
-        self._zoom_cache[key] = surf
-        return surf
+        return self._zoom_cache.get_or_scale(self.spr[name], zoom, name)
 
     def scaled_variant(self, prefix: str, index: int,
                        zoom: float) -> pygame.Surface:
         lst = self.variants_list(prefix)
         base = lst[index % len(lst)]
-        w, h = base.get_size()
-        zq = round(zoom, 2)
-        key = (prefix, index, zq)
-        if key in self._zoom_cache:
-            return self._zoom_cache[key]
-        if abs(zq - 1.0) < 0.02:
-            surf = base
-        else:
-            surf = pygame.transform.smoothscale(
-                base, (max(2, int(w * zq)), max(2, int(h * zq))))
-        self._zoom_cache[key] = surf
-        return surf
+        return self._zoom_cache.get_or_scale(base, zoom, f"{prefix}{index}")
 
     # -- convenience lookups used by the renderer ---------------------
     def tile(self, name: str, variant: int = 0) -> pygame.Surface:

@@ -41,6 +41,11 @@ class MainMenu:
         self.fonts = FontSet()
         self.has_save = has_save
         self.time = 0.0
+        # Reusable layer surfaces (allocated once, resized on resolution
+        # change) avoid per-frame surface allocation and GC churn.
+        self._layers: dict[str, pygame.Surface] = {}
+        self._ember = None
+        self._layer_size = None
 
         # --- layout: buttons ------------------------------------------------
         bw = min(350, max(230, int(w * .29)))
@@ -385,6 +390,24 @@ class MainMenu:
             self._build_scene(w, h)
 
     # ======================================================================
+    # Reusable per-frame layer pool
+    # ======================================================================
+    def _layer(self, name: str) -> pygame.Surface:
+        """Return a reusable full-screen SRCALPHA layer, allocated once per
+        resolution.  Fills it transparent so previous frame content does not
+        bleed through."""
+        size = (self.W, self.H)
+        if self._layer_size != size:
+            self._layers.clear()
+            self._layer_size = size
+        surf = self._layers.get(name)
+        if surf is None:
+            surf = pygame.Surface(size, pygame.SRCALPHA)
+            self._layers[name] = surf
+        surf.fill((0, 0, 0, 0))
+        return surf
+
+    # ======================================================================
     # Input
     # ======================================================================
     def handle(self, event, audio=None) -> Optional[str]:
@@ -413,7 +436,7 @@ class MainMenu:
         screen.blit(self._bg_static, (0, 0))
 
         # --- stars twinkle -----------------------------------------------------
-        star_surf = pygame.Surface((w, h), pygame.SRCALPHA)
+        star_surf = self._layer("stars")
         for sx, sy, r, phase, fade in self._stars:
             tw = .45 + .55 * (0.5 + 0.5 * math.sin(t * 1.7 + phase))
             a = int(120 * tw * fade)
@@ -426,7 +449,7 @@ class MainMenu:
         cw = self._cloud_sheet.get_width()
         off1 = int((t * 6) % cw)
         off2 = int((t * 3.1 + cw * .5) % cw)
-        cloud_layer = pygame.Surface((w, self._cloud_h), pygame.SRCALPHA)
+        cloud_layer = self._layer("clouds")
         cloud_layer.blit(self._cloud_sheet, (-off1, 0))
         cloud_layer.blit(self._cloud_sheet, (cw - off1, 0))
         cloud_layer.blit(self._cloud_sheet, (-off2, 12))
@@ -435,7 +458,7 @@ class MainMenu:
 
         # --- pond: moon glade + expanding ripples ---------------------------------
         pond = self._pond
-        glade = pygame.Surface((w, h), pygame.SRCALPHA)
+        glade = self._layer("glade")
         gx = int(pond.x + pond.w * .62)
         gy = int(pond.y + pond.h * .42)
         pygame.draw.ellipse(glade, (150, 176, 158, 26),
@@ -453,7 +476,7 @@ class MainMenu:
         screen.blit(glade, (0, 0))
 
         # --- layered fog moving through the forest --------------------------------
-        mist = pygame.Surface((w, h), pygame.SRCALPHA)
+        mist = self._layer("mist")
         for i, (phase, fy, mw, speed) in enumerate(self._fog_band_seed):
             mx = int((t * speed + phase * (w + 480)) % (w + 480)) - 240
             my = int(h * fy)
@@ -464,7 +487,7 @@ class MainMenu:
         screen.blit(mist, (0, 0))
 
         # --- swaying foreground grass (wind) ----------------------------------------
-        grass_surf = pygame.Surface((w, h), pygame.SRCALPHA)
+        grass_surf = self._layer("grass")
         for gx2, gy2, gl, phase in self._grass:
             sway = int(3 * math.sin(t * 1.3 + phase * 1.7))
             col = (52, 76, 50, 150) if phase % 2 else (92, 104, 62, 120)
@@ -475,7 +498,7 @@ class MainMenu:
         screen.blit(grass_surf, (0, 0))
 
         # --- dust motes drifting in the moonlight -----------------------------------
-        mote_surf = pygame.Surface((w, h), pygame.SRCALPHA)
+        mote_surf = self._layer("motes")
         mx0, my0 = self._moon
         for fx, fy, r, phase in self._motes:
             px = int(fx * w + 22 * math.sin(t * .5 + phase))
@@ -489,7 +512,10 @@ class MainMenu:
         # --- lantern ember flicker ----------------------------------------------------
         lnx, lny = self._lantern
         flick = .5 + .5 * math.sin(t * 9.3) * math.sin(t * 3.7 + 1.2)
-        ember = pygame.Surface((60, 60), pygame.SRCALPHA)
+        if self._ember is None:
+            self._ember = pygame.Surface((60, 60), pygame.SRCALPHA)
+        ember = self._ember
+        ember.fill((0, 0, 0, 0))
         pygame.draw.circle(ember, (222, 150, 64, int(30 + 26 * flick)),
                            (30, 30), int(9 + 4 * flick))
         pygame.draw.circle(ember, (238, 186, 96, int(60 + 50 * flick)),

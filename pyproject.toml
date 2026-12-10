@@ -25,4 +25,4 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["engine", "entities", "systems", "ui", "world",
-           "graphics", "shaders", "tests"]
+           "graphics", "shaders", "tests", "render", "profiling"]

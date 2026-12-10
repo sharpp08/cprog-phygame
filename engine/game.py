@@ -64,6 +64,9 @@ class Game:
         self.input = InputManager()
         self.save_manager = SaveManager()
         self.fonts = FontSet()
+        # Opt-in subsystem profiler (off by default; F2 toggles + reports).
+        from profiling.system_profiler import SystemProfiler
+        self.profiler = SystemProfiler(enabled=False)
 
         self.state = "menu"
         self._settings_return = "menu"
@@ -162,6 +165,8 @@ class Game:
             if self.renderer is not None:
                 self.renderer.set_post_fx(self.settings.get("post_fx"))
             self.main_menu = MainMenu(w, h, self.save_manager.has_save())
+            if self.hud is not None:
+                self.hud.set_size(w, h)
             if self.pause_menu is not None:
                 self.pause_menu = PauseMenu(w, h)
             if self.game_over is not None:
@@ -484,6 +489,8 @@ class Game:
 
     # ------------------------------------------------------------------
     def _frame(self) -> None:
+        prof = self.profiler
+        prof.begin_frame()
         # Fixed-step simulation keeps movement, collision and animation stable.
         frame_dt = min(max((pygame.time.get_ticks() - self._last) / 1000.0,
                            0.0), 0.1)
@@ -498,13 +505,20 @@ class Game:
             self._update(self._fixed_dt)
             self._sim_accumulator -= self._fixed_dt
             steps += 1
+        if prof.enabled:
+            prof.record("simulation")
         if self.state == "menu":
             # Menu animations run on real frame time, not the fixed step.
             self.dt = max(frame_dt, 1e-4)
         self._render()
+        if prof.enabled:
+            prof.record("render")
         self.clock.tick(config.MAX_RENDER_FPS)
         pygame.display.flip()
         self.input.end_frame()
+        if prof.enabled:
+            prof.record("present")
+            prof.end_frame()
 
     # ------------------------------------------------------------------
     def _on_event(self, event) -> None:
@@ -514,6 +528,14 @@ class Game:
         if event.type == pygame.KEYDOWN and event.key == pygame.K_F1:
             if self.renderer is not None:
                 self.renderer.show_debug = not self.renderer.show_debug
+            return
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_F2:
+            # Toggle the opt-in subsystem profiler and print a ranked report.
+            self.profiler.enabled = not self.profiler.enabled
+            if self.profiler.enabled:
+                self.profiler.reset()
+            else:
+                print(self.profiler.report())
             return
         if self.state == "menu":
             self._handle_menu_result(self.main_menu.handle(event,

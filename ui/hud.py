@@ -28,8 +28,30 @@ class HUD:
         self._bat_r = 1.0
         self._beat = 0.0
         self._bar_bg = pygame.Surface((220, 22), pygame.SRCALPHA)
+        self._bar_bg.fill((12, 10, 8, 150))
+        # Reusable panel / vignette surfaces (allocated once, no per-frame
+        # allocation) keep the HUD allocation-free during combat.
+        self._objective_panel = pygame.Surface(
+            (min(520, int(self.W * 0.48)), 42), pygame.SRCALPHA)
+        self._objective_panel.fill((7, 13, 12, 174))
+        self._stats_panel = pygame.Surface((190, 86), pygame.SRCALPHA)
+        self._stats_panel.fill((7, 13, 12, 150))
+        self._weapon_panel = pygame.Surface((310, 56), pygame.SRCALPHA)
+        self._weapon_panel.fill((8, 15, 14, 205))
+        self._weapon_panel_border = pygame.Surface(
+            (310, 56), pygame.SRCALPHA)
+        self._vignette = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self.radar = Radar(screen_w, screen_h)
         self.radar_enabled = True
+
+    def set_size(self, w: int, h: int) -> None:
+        """Rebuild resolution-bound cached surfaces after a display change."""
+        self.W, self.H = w, h
+        self._objective_panel = pygame.Surface(
+            (min(520, int(w * 0.48)), 42), pygame.SRCALPHA)
+        self._objective_panel.fill((7, 13, 12, 174))
+        self._vignette = pygame.Surface((w, h), pygame.SRCALPHA)
+        self.radar = Radar(w, h)
 
     # ------------------------------------------------------------------
     def damage_pulse(self, amount: float) -> None:
@@ -83,10 +105,11 @@ class HUD:
         # weapon + ammo (bottom-left)
         w = player.weapon
         wx, wy = 24, self.H - 64
-        pygame.draw.rect(screen, (8, 15, 14, 205),
-                         (wx - 8, wy - 8, 310, 56), border_radius=6)
-        pygame.draw.rect(screen, (68, 83, 68),
-                         (wx - 8, wy - 8, 310, 56), 1, border_radius=6)
+        screen.blit(self._weapon_panel, (wx - 8, wy - 8))
+        pygame.draw.rect(self._weapon_panel_border, (68, 83, 68),
+                         self._weapon_panel_border.get_rect(), 1,
+                         border_radius=6)
+        screen.blit(self._weapon_panel_border, (wx - 8, wy - 8))
         text(screen, f, w.name, wx, wy + 6, 24, (240, 230, 210), "left",
              True)
         col = (240, 200, 120) if w.mag > 0 else (200, 90, 70)
@@ -157,19 +180,15 @@ class HUD:
                  self.W // 2, self.H - 24, 17, (205, 190, 155), "center")
 
         # Objective sits in a restrained translucent field plate.
-        objective_panel = pygame.Surface((min(520, int(self.W * 0.48)), 42), pygame.SRCALPHA)
-        objective_panel.fill((7, 13, 12, 174))
-        ox = (self.W - objective_panel.get_width()) // 2
-        screen.blit(objective_panel, (ox, 8))
-        pygame.draw.line(screen, (116, 103, 72), (ox + 14, 9), (ox + objective_panel.get_width() - 14, 9), 1)
+        ox = (self.W - self._objective_panel.get_width()) // 2
+        screen.blit(self._objective_panel, (ox, 8))
+        pygame.draw.line(screen, (116, 103, 72), (ox + 14, 9), (ox + self._objective_panel.get_width() - 14, 9), 1)
         text(screen, f, progression.objective, self.W // 2, 29, 19,
              (224, 218, 190), "center", True)
 
         # score / wave / time (top-right)
         rx = self.W - 24
-        stats_panel = pygame.Surface((190, 86), pygame.SRCALPHA)
-        stats_panel.fill((7, 13, 12, 150))
-        screen.blit(stats_panel, (self.W - 202, 8))
+        screen.blit(self._stats_panel, (self.W - 202, 8))
         text(screen, f, f"Wave {progression.wave}" if progression.phase ==
              "shrine" else f"Kills {progression.kills}", rx, 30, 22,
              (240, 210, 120), "right", True)
@@ -196,8 +215,9 @@ class HUD:
 
         # damage vignette
         if self.dmg_vignette > 0:
-            v = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
             a = int(140 * self.dmg_vignette)
+            v = self._vignette
+            v.fill((0, 0, 0, 0))
             pygame.draw.rect(v, (160, 20, 10, a), (0, 0, self.W, 40))
             pygame.draw.rect(v, (160, 20, 10, a),
                              (0, self.H - 40, self.W, 40))

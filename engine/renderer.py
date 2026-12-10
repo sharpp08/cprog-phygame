@@ -14,6 +14,10 @@ from engine.visual_enhancement import VisualEnhancement
 from graphics import quality_settings
 from graphics.post_processing import PostPipeline, ScreenShake
 from systems.weather import Weather
+from render.environment import EnvironmentRenderer
+from render.character import CharacterRenderer
+from render.obstacle import ObstacleRenderer
+from render.pickup import PickupRenderer
 
 import config
 from engine.collision import distance2
@@ -47,6 +51,8 @@ class Renderer:
         self._lightning_glow = pygame.Surface((112, 64), pygame.SRCALPHA)
         pygame.draw.ellipse(self._lightning_glow, (190, 220, 255, 255),
                             self._lightning_glow.get_rect())
+        self._lightning_tint = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
+        self._edge_fill = pygame.Surface((self.W, self.H))
         self._lightning_strike = None   # world-space (x, y), never screen-locked
         self._shadow_cache: dict = {}
         self._scaled_cache: dict = {}
@@ -62,6 +68,12 @@ class Renderer:
         self._fps = 0.0
         self._dbg_font = None
         self._dbg_counts: dict = {}
+        # Independent subsystem renderers. Each owns a narrow visual
+        # responsibility; the Renderer stays a thin facade + cache owner.
+        self.env_renderer = EnvironmentRenderer(self)
+        self.character_renderer = CharacterRenderer(self)
+        self.obstacle_renderer = ObstacleRenderer(self)
+        self.pickup_renderer = PickupRenderer(self)
         self._apply_quality(self.quality)
         self._prep_fog()
 
@@ -91,6 +103,8 @@ class Renderer:
         self._rain_layer = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self._weather_tint = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self._lightning_flash = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
+        self._lightning_tint = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
+        self._edge_fill = pygame.Surface((self.W, self.H))
 
     def _scale_sprite(self, spr: pygame.Surface, zoom=None):
         """Return a cached sprite scaled to the current isometric camera zoom."""
@@ -175,81 +189,13 @@ class Renderer:
 
     # ------------------------------------------------------------------
     def _draw_ground(self, world, minx, miny, maxx, maxy) -> None:
-        cam = self.cam
-        assets = self.assets
-        w, h = world.W, world.H
-        for ty in range(miny, min(maxy, h)):
-            row = world.tiles[ty]
-            for tx in range(minx, min(maxx, w)):
-                t = row[tx]
-                x, y = cam.iso_to_screen(tx + 0.5, ty + 0.5,
-                                         world.height_at(tx + 0.5, ty + 0.5) * config.TERRAIN_HEIGHT_SCALE)
-                if x < -40 or x > self.W + 40 or y < -40 or y > self.H + 40:
-                    continue
-                if t == config.T_WATER:
-                    continue
-                if t == config.T_LILY:
-                    spr = self._scale_sprite(assets.tile("water"),
-                                             cam.zoom * 1.025)
-                    self.screen.blit(spr, (x - spr.get_width() / 2,
-                                           y - spr.get_height() / 2))
-                    spr = self._scale_sprite(assets.spr["lily"])
-                    self.screen.blit(spr, (x - spr.get_width() / 2,
-                                           y - spr.get_height() / 2))
-                    continue
-                if t == config.T_BRIDGE:
-                    spr = assets.tile("bridge")
-                elif t == config.T_PATH:
-                    spr = assets.tile("path")
-                elif t == config.T_DIRT:
-                    spr = assets.tile("dirt")
-                elif t == config.T_ROCK:
-                    spr = assets.tile("rock")
-                else:
-                    spr = assets.tile(
-                        "grass", variant=world.grass_var[ty][tx])
-                spr = self._scale_sprite(spr, self.cam.zoom * 1.025)
-                self.screen.blit(spr, (x - spr.get_width() / 2,
-                                       y - spr.get_height() / 2))
+        """Compatibility shim: delegate to the environment renderer."""
+        self.env_renderer._draw_ground(world, minx, miny, maxx, maxy)
 
     # ------------------------------------------------------------------
     def _draw_water(self, world, minx, miny, maxx, maxy) -> None:
-        cam = self.cam
-        spr = self._scale_sprite(
-            self.assets.tile("water"), cam.zoom * 1.025)
-        half = (spr.get_width() / 2, spr.get_height() / 2)
-        ripple = self.assets.spr.get("ripple")
-        if ripple is not None and world.water_tiles:
-            ripple = self._scale_sprite(ripple)
-        phase = int(self.time * 1.7)
-        t = self.time
-        z = cam.zoom
-
-        # Water tiles were previously traversed separately for the base,
-        # shimmer and ripples, with repeated bounds checks and projections.
-        # Process each visible water tile once and reuse its screen position.
-        for i, (tx, ty) in enumerate(world.water_tiles):
-            if tx < minx or tx > maxx or ty < miny or ty > maxy:
-                continue
-            if world.tiles[ty][tx] != config.T_WATER:
-                continue
-            x, y = cam.iso_to_screen(tx + 0.5, ty + 0.5, 0.0)
-            if x < -40 or x > self.W + 40 or y < -40 or y > self.H + 40:
-                continue
-
-            self.screen.blit(spr, (x - half[0], y - half[1]))
-            if (tx * 7 + ty * 13 + i) % 4 == 0:
-                alpha = int(28 + 20 * math.sin(t * 2.2 + i))
-                pygame.draw.ellipse(
-                    self.screen, (150, 188, 205, alpha),
-                    (int(x - 12 * z), int(y - 5 * z),
-                     max(2, int(24 * z)), max(2, int(9 * z))), 0)
-
-            if ripple is not None and (i + phase * 3) % 13 == 0:
-                ripple.set_alpha(
-                    42 + int(24 * (0.5 + 0.5 *
-                                   math.sin(t * 2.0 + i))))
-                self.screen.blit(ripple, (x - 20, y - 12))
+        """Compatibility shim: delegate to the environment renderer."""
+        self.env_renderer._draw_water(world, minx, miny, maxx, maxy)
 
     # ------------------------------------------------------------------
     def _depth_items(self, world, player, zombies, pickups,
@@ -273,15 +219,15 @@ class Renderer:
         # The kind_string selects which draw method handles it.
         _, key, obj = item
         if key == "obs":
-            self._draw_obstacle(obj)
+            self.obstacle_renderer.draw_obstacle(obj)
         elif key == "zombie":
-            self._draw_zombie(obj)
+            self.character_renderer.draw_zombie(obj)
         elif key == "pickup":
-            self._draw_pickup(obj)
+            self.pickup_renderer.draw_pickup(obj)
         elif key == "player":
-            self._draw_player(obj)
+            self.character_renderer.draw_player(obj)
         elif key == "beacon":
-            self._draw_beacon(obj)
+            self.pickup_renderer.draw_beacon(obj)
 
     def _shadow(self, x: float, y: float, size: float, alpha=90, z: float = 0.0) -> None:
         size = size * self.cam.zoom
@@ -310,245 +256,25 @@ class Renderer:
         self.screen.blit(fs, (cx - w // 2, cy - h // 2))
 
     def _draw_obstacle(self, o) -> None:
-        if o.kind in ("fallen_log", "roots"):
-            cam = self.cam
-            cx, cy = cam.iso_to_screen(o.x, o.y, o.z)
-            if not (-80 <= cx <= self.W + 80 and -80 <= cy <= self.H + 80):
-                return
-            scale = cam.zoom * o.scale
-            if o.kind == "fallen_log":
-                length = int(30 * scale)
-                width = max(2, int(7 * scale))
-                angle = ((o.variant * 37 + int(o.x * 13 + o.y * 7)) % 55) - 27
-                radians = math.radians(angle)
-                dx = math.cos(radians) * length * 0.5
-                dy = math.sin(radians) * length * 0.5
-                pygame.draw.line(self.screen, (54, 43, 31),
-                                 (int(cx - dx), int(cy - dy)),
-                                 (int(cx + dx), int(cy + dy)), width + 2)
-                pygame.draw.line(self.screen, (103, 76, 48),
-                                 (int(cx - dx * 0.82), int(cy - dy * 0.82)),
-                                 (int(cx + dx * 0.82), int(cy + dy * 0.82)), width)
-                pygame.draw.circle(self.screen, (126, 94, 60),
-                                   (int(cx + dx), int(cy + dy)), max(2, width // 2))
-            else:
-                for arm in range(3):
-                    angle = (o.variant * 41 + arm * 57) * math.pi / 180.0
-                    ex = cx + math.cos(angle) * (8 + arm * 3) * scale
-                    ey = cy + math.sin(angle) * (4 + arm) * scale
-                    pygame.draw.line(self.screen, (76, 67, 48),
-                                     (int(cx), int(cy)), (int(ex), int(ey)),
-                                     max(1, int(2 * scale)))
-            return
-        spr = self._scale_sprite(self.assets.sprite(o.kind, o.variant),
-                                 self.cam.zoom * o.scale)
-        if o.kind == "tree" and self.quality >= 1:
-            sway = int(round(math.sin(self.time * 1.15 +
-                                      o.x * 0.63 + o.y * 0.41) * 1.25))
-            if sway:
-                key = (id(spr), sway)
-                moved = self._tree_sway_cache.get(key)
-                if moved is None:
-                    moved = pygame.transform.rotate(spr, sway * 1.15)
-                    self._tree_sway_cache[key] = moved
-                spr = moved
-        cam = self.cam
-        cx, cy = cam.iso_to_screen(o.x, o.y, 0.0)
-        if cx < -160 or cx > self.W + 160 or cy < -180 or cy > self.H + 80:
-            return
-        if o.kind in ("tree", "shrine", "waterfall", "ruin", "rock"):
-            self._shadow(o.x, o.y, 30 if o.kind == "rock" else 42, 70, o.z)
-        oy = -o.z * config.SCALE_Z * cam.zoom
-        self.screen.blit(spr, (cx - spr.get_width() / 2,
-                               cy - spr.get_height() + oy + 8 * cam.zoom))
-    def _draw_zombie(self, z) -> None:
-        key = f"zombie_{z.ztype}"
-        frames = self.assets.frames[key]
-        flist = frames.get(z.anim_state, frames["idle"])
-        cam = self.cam
-        cx, cy = cam.iso_to_screen(z.x, z.y, z.z)
-        self._shadow(z.x, z.y, 34, 80, z.z)
-        def zombie_frame(state, index):
-            choices = frames.get(state, frames["idle"])
-            # Archetype proportions are already authored into the cached pose.
-            # Scaling by type again here doubled size differences and distorted
-            # stride/ground-contact relationships.
-            frame = self._scale_sprite(choices[index % len(choices)])
-            if z.facing < 0:
-                cache_key = id(frame)
-                flipped = self._flip_cache.get(cache_key)
-                if flipped is None:
-                    flipped = pygame.transform.flip(frame, True, False)
-                    self._flip_cache[cache_key] = flipped
-                frame = flipped
-            return frame
+        """Compatibility shim: delegate to the obstacle renderer."""
+        self.obstacle_renderer.draw_obstacle(o)
 
-        blend = max(0.0, min(1.0, float(getattr(z, "anim_blend", 1.0))))
-        # Keep the ground anchor fixed while moving. Bob and lateral sway
-        # are authored inside cached pose frames; translating the whole sprite
-        # here made planted feet visibly skate across the terrain.
-        base_y = cy
-        if blend < 1.0 and z.prev_anim_state != z.anim_state:
-            previous = zombie_frame(z.prev_anim_state,
-                                    z.prev_frame_index).copy()
-            previous.set_alpha(int(255 * (1.0 - blend)))
-            self.screen.blit(previous, (cx - previous.get_width() / 2,
-                                         base_y - previous.get_height()
-                                         + 10 * cam.zoom))
-        spr = zombie_frame(z.anim_state, z.frame_index)
-        if blend < 1.0:
-            spr = spr.copy()
-            spr.set_alpha(int(255 * blend))
-        self.screen.blit(spr, (cx - spr.get_width() / 2,
-                               base_y - spr.get_height() + 10 * cam.zoom))
-        if z.hit_flash > 0:
-            self._white_flash(30, 40, int(cx), int(cy - 22),
-                              int(180 * z.hit_flash / 0.12))
-        # HP bar for damaged zombies
-        if z.hp < z.max_hp:
-            bw = int(26 * cam.zoom)
-            ratio = max(0.0, z.hp / z.max_hp)
-            bx = cx - bw / 2
-            by = cy - (spr.get_height()) - 6
-            pygame.draw.rect(self.screen, (40, 40, 40), (bx, by, bw, max(2, int(3 * cam.zoom))))
-            pygame.draw.rect(self.screen, (200, 50, 40),
-                             (bx, by, int(bw * ratio), max(2, int(3 * cam.zoom))))
+    def _draw_zombie(self, z) -> None:
+        """Compatibility shim: delegate to the character renderer."""
+        self.character_renderer.draw_zombie(z)
 
     def _draw_pickup(self, p) -> None:
-        spr = self._scale_sprite(self.assets.spr[p.ptype])
-        cam = self.cam
-        cx, cy = cam.iso_to_screen(p.x, p.y, getattr(p, "z", 0.0))
-        bob = math.sin(p.bob * 3.0) * 3 * cam.zoom
-        self._shadow(p.x, p.y, 20, 60, getattr(p, "z", 0.0))
-        self.screen.blit(spr, (cx - spr.get_width() / 2,
-                               cy - spr.get_height() - 6 * cam.zoom + bob))
-        # soft glow ring
-        pygame.draw.ellipse(self.screen, (255, 230, 150, 60),
-                            (cx - 14 * cam.zoom, cy - 2 * cam.zoom,
-                             28 * cam.zoom, 12 * cam.zoom))
+        """Compatibility shim: delegate to the pickup renderer."""
+        self.pickup_renderer.draw_pickup(p)
 
     def _draw_beacon(self, pos) -> None:
-        cam = self.cam
-        cx, cy = cam.iso_to_screen(pos[0] + 0.5, pos[1] + 0.5, 0.0)
-        spr = self._scale_sprite(self.assets.spr["beacon"])
-        off = math.sin(self.time * 2.0) * 4 * cam.zoom
-        self.screen.blit(spr, (cx - spr.get_width() / 2,
-                               cy - 120 * cam.zoom + off))
-        a = int(150 + 70 * math.sin(self.time * 3))
-        self._beacon_glow.set_alpha(a)
-        glow = self._scale_sprite(self._beacon_glow)
-        self.screen.blit(glow, (cx - glow.get_width() / 2,
-                                cy - 136 * cam.zoom + off))
+        """Compatibility shim: delegate to the pickup renderer."""
+        self.pickup_renderer.draw_beacon(pos)
 
     # ------------------------------------------------------------------
     def _draw_player(self, p) -> None:
-        cam = self.cam
-        cx, cy = cam.iso_to_screen(p.x, p.y, p.z)
-        self._shadow(p.x, p.y, 34, 90, p.z)
-
-        # Read the live weapon/action flags as well as anim_state. Input is
-        # processed after Player.update(), so anim_state can still be "run"
-        # for the frame in which fire/reload begins.
-        weapon_action = (
-            not p.crouching and
-            (bool(getattr(p.weapon, "reloading", False)) or
-             float(getattr(p, "_shoot_flash", 0.0)) > 0.0)
-        )
-
-        def frame_for(state, frame_index):
-            # Weapon actions always use the neutral idle pose. This is based
-            # on the live action flags, not only the possibly stale anim_state.
-            if weapon_action or state in ("shoot", "reload"):
-                state = "idle"
-                frame_index = 0
-            frames = self.assets.player_frames(state)
-            frame = self._scale_sprite(frames[frame_index % len(frames)])
-            if p.facing < 0:
-                key = id(frame)
-                flipped = self._flip_cache.get(key)
-                if flipped is None:
-                    flipped = pygame.transform.flip(frame, True, False)
-                    self._flip_cache[key] = flipped
-                frame = flipped
-            return frame
-
-        blend = max(0.0, min(1.0, float(getattr(p, "anim_blend", 1.0))))
-        # Ease the blend curve so the outgoing pose fades faster at the edges
-        # and the new pose settles in smoothly -- a smoother morph than a flat
-        # linear alpha crossfade, with no visible double-exposure ghost.
-        eased = blend * blend * (3.0 - 2.0 * blend)
-        if weapon_action:
-            # Do not let the outgoing locomotion pose show through or fade
-            # the neutral action pose during the input/update ordering gap.
-            eased = 1.0
-        anchor_y = cy - 0 + 10 * cam.zoom
-        if (not weapon_action and eased < 1.0
-                and p.prev_anim_state != p.anim_state
-                and p.anim_state not in ("shoot", "reload")):
-            previous = frame_for(p.prev_anim_state, p.prev_frame_index).copy()
-            previous.set_alpha(int(255 * (1.0 - eased)))
-            # Align both frames on the same ground anchor so the planted feet
-            # do not shift sideways while the pose morphs.
-            px = cx - (previous.get_width() // 2)
-            py = anchor_y - previous.get_height()
-            self.screen.blit(previous, (px, py))
-        # Dedicated weapon sheets override locomotion only while the
-        # corresponding action is active. Their frame counts also distinguish
-        # a loaded sheet from the short neutral fallback used when absent.
-        action_frames = None
-        action_index = 0
-        if not p.crouching and bool(getattr(p.weapon, "reloading", False)):
-            reload_frames = self.assets.player_frames("reload_action")
-            if len(reload_frames) >= 9:
-                action_frames = reload_frames
-                progress = max(0.0, min(
-                    1.0, float(getattr(p.weapon, "reload_progress", 0.0))))
-                action_index = min(8, int(progress * 9.0))
-        elif not p.crouching and float(getattr(p, "_shoot_flash", 0.0)) > 0.0:
-            fire_frames = self.assets.player_frames("fire_action")
-            if len(fire_frames) >= 8:
-                action_frames = fire_frames
-                elapsed = max(0.0, 0.24 - float(p._shoot_flash))
-                action_index = min(7, int(elapsed / 0.03))
-
-        if action_frames is not None:
-            spr = self._scale_sprite(action_frames[action_index])
-            if p.facing < 0:
-                key = id(spr)
-                flipped = self._flip_cache.get(key)
-                if flipped is None:
-                    flipped = pygame.transform.flip(spr, True, False)
-                    self._flip_cache[key] = flipped
-                spr = flipped
-            eased = 1.0
-        else:
-            spr = frame_for(p.anim_state, p.frame_index)
-
-        # Crouch poses are already authored in the correct lowered/leaning
-        # posture. Do not rotate them again; that distorts the provided art.
-        if eased < 1.0:
-            spr = spr.copy()
-            spr.set_alpha(int(255 * eased))
-        # flicker while invulnerable
-        if p.invuln > 0 and int(p.invuln * 20) % 2 == 0:
-            spr = spr.copy()
-            spr.set_alpha(120 if eased >= 1.0 else
-                          int(120 * eased))
-        # Torso bob and lean are authored inside the cached pose. Never
-        # offset the complete sprite during a stride: the feet stay pinned
-        # to the isometric ground anchor instead of sliding or floating.
-        self.screen.blit(spr, (cx - spr.get_width() // 2,
-                               anchor_y - spr.get_height()))
-        if p.dmg_flash > 0:
-            self._white_flash(30, 40, int(cx), int(cy - 22),
-                              int(200 * p.dmg_flash))
-        # muzzle flash
-        if p._shoot_flash > 0:
-            mx, my = cam.iso_to_screen(p.x + p.aim[0] * 0.7,
-                                       p.y + p.aim[1] * 0.7, p.z + 0.3)
-            m = self._scale_sprite(self.assets.spr["muzzle"])
-            self.screen.blit(m, (mx - m.get_width() / 2,
-                                 my - m.get_height() / 2 - 4 * cam.zoom))
+        """Compatibility shim: delegate to the character renderer."""
+        self.character_renderer.draw_player(p)
 
     def _draw_bullets(self, bullets) -> None:
         cam = self.cam
@@ -791,9 +517,24 @@ class Renderer:
         if dt > 0:
             self._fps = self._fps * 0.9 + (1.0 / dt) * 0.1
         self.screen.fill((30, 26, 20))
+        # When post-processing is enabled, draw the world directly into the
+        # post scene surface.  This reuses that buffer as the world target
+        # (no separate copy) so the post chain reads it in place, saving a
+        # full-frame blit and an extra surface allocation per frame.
+        target = self.post.scene if self.post.enabled else self.screen
+        target.fill((30, 26, 20))
+        redirected = target is not self.screen
+        if redirected:
+            # World render helpers read self.screen as their target; point it
+            # at the scene surface for this frame and restore it after.
+            self._render_target = self.screen
+            self.screen = target
         self.draw_world(world, player, zombies, pickups, bullets, grenades)
         self._draw_rain(dt, world)
         self._draw_weather_tint()
+        if redirected:
+            self.screen = self._render_target
+            del self._render_target
         # -- cinematic post-processing (before the HUD) ------------------
         if player is not None:
             hp = getattr(player, "hp", 0.0)
@@ -807,14 +548,19 @@ class Renderer:
                 self.shake.add(1.4, 0.18)     # restrained recoil kick
         self.post.update(dt, tension)
         if self.post.enabled:
-            self.post.scene.blit(self.screen, (0, 0))
+            # The scene surface already holds the rendered world (blotted
+            # above), so no extra copy is needed.
             off = self.shake.offset()
             if off != (0, 0):
-                self.screen.fill((16, 13, 10))  # hide the exposed edge strip
+                # Hide the exposed edge strip left by the shake offset using a
+                # cached solid surface (no per-frame allocation).
+                self._edge_fill.fill((16, 13, 10))
+                self.screen.blit(self._edge_fill, (0, 0))
             self.post.present(self.screen, player,
                               low_hp=(player is not None and
                                       player.hp < 30.0),
                               dt=dt, tension=tension, offset=off)
+            # present() composited the processed scene onto self.screen.
         # Flashlight state no longer applies a full-screen darkness overlay.
         # Ambient world lighting stays consistent; only the directional beam
         # is toggled in VisualEnhancement.apply_lighting().
@@ -825,8 +571,8 @@ class Renderer:
         if flash > 0.02:
             # Brief blue-white atmospheric flash after the world-space bolt.
             flash_alpha = max(0, min(225, int(18 + 205 * flash)))
-            self._lightning_flash.fill((205, 222, 245, flash_alpha))
-            self.screen.blit(self._lightning_flash, (0, 0))
+            self._lightning_tint.fill((205, 222, 245, flash_alpha))
+            self.screen.blit(self._lightning_tint, (0, 0))
             self._draw_lightning_bolt()
         elif flash <= 0.0:
             self._lightning_strike = None
