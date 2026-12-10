@@ -12,7 +12,7 @@ import pygame
 
 from engine.visual_enhancement import VisualEnhancement
 from graphics import quality_settings
-from graphics.post_processing import PostPipeline, ScreenShake
+from engine.screen_shake import ScreenShake
 from graphics.render_pipeline import RenderPipeline
 from engine.resource_cache import LRUCache
 from systems.weather import Weather
@@ -26,7 +26,7 @@ from engine.collision import distance2
 
 
 class Renderer:
-    def __init__(self, screen, cam, assets, particles, shaders=None) -> None:
+    def __init__(self, screen, cam, assets, particles) -> None:
         self.screen = screen
         self.cam = cam
         self.assets = assets
@@ -36,12 +36,10 @@ class Renderer:
         self.quality = 1
         self.time = 0.0
         self.visual = VisualEnhancement(self.W, self.H)
-        # graphics upgrade: post pipeline, smooth camera shake and weather
-        self.post = PostPipeline(self.W, self.H, self.quality)
-        self.shaders = shaders
-        if shaders is not None:
-            self.post.attach_gl(shaders)
+        # Lightweight camera feedback and weather; no post-processing.
         self.shake = ScreenShake()
+        self._damage_flash = 0.0
+        self._damage_overlay = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self.weather = Weather(seed=1)
         self._battery = 100.0
         self._last_hp: Optional[float] = None
@@ -55,6 +53,7 @@ class Renderer:
                             self._lightning_glow.get_rect())
         self._lightning_tint = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self._edge_fill = pygame.Surface((self.W, self.H))
+        self._damage_overlay = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self._lightning_strike = None   # world-space (x, y), never screen-locked
         # Bounded caches prevent transformed surfaces accumulating forever.
         self._shadow_cache = LRUCache(max_entries=128)
@@ -75,7 +74,6 @@ class Renderer:
         self.world_pipeline.register("projectiles", self._pass_projectiles)
         self.world_pipeline.register("particles", self._pass_particles)
         self.world_pipeline.register("lighting", self._pass_lighting)
-        self.world_pipeline.register("film_grain", self._pass_grain)
         self.show_debug = False
         self._fps = 0.0
         self._dbg_font = None
@@ -93,28 +91,14 @@ class Renderer:
     def _apply_quality(self, quality: int) -> None:
         """Propagate a quality level to the post pipeline / particles."""
         self.quality = max(0, min(3, int(quality)))
-        self.post.resize(self.W, self.H, quality=self.quality)
         scale = quality_settings.particle_scale(self.quality)
         self.particles.set_max(int(self.particles.MAX_PARTICLES * scale))
-
-    def set_post_fx(self, mode=None) -> None:
-        """Keep the essential cinematic post-processing chain enabled.
-
-        Legacy settings stored post_fx=False by default, silently bypassing
-        all post effects during ordinary startup. Quality presets may reduce
-        effect intensity, but never disable the chain itself.
-        """
-        self.post.resize(self.W, self.H, quality=self.quality,
-                         enabled=True)
-
-
 
     # ------------------------------------------------------------------
     def _prep_fog(self) -> None:
         """Resize cached atmosphere / post surfaces after a display
         mode change."""
         self.visual.resize(self.W, self.H)
-        self.post.resize(self.W, self.H, quality=self.quality)
         self._rain_layer = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self._weather_tint = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self._lightning_flash = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
@@ -173,9 +157,6 @@ class Renderer:
 
     def _pass_lighting(self, ctx: dict) -> None:
         self._apply_lighting(ctx["world"], ctx["player"], ctx["zombies"])
-
-    def _pass_grain(self, ctx: dict) -> None:
-        self.visual.draw_grain(self.screen, self.quality)
 
     def draw_world(self, world, player, zombies: Sequence, pickups: Sequence,
                    bullets: Sequence, grenades: Sequence = ()) -> None:
@@ -350,7 +331,6 @@ class Renderer:
         ev = self.weather.update(dt)
         self.particles.set_wind(self.weather.wind * self.weather.wind_dir)
         if ev == "lightning":
-            self.post.on_lightning(self.weather.lightning)
             # Pick a real location in the forest map. The bolt is world-anchored
             # and may remain off-screen while its atmospheric flash is visible.
             if world is not None:
@@ -543,56 +523,44 @@ class Renderer:
                      dt: float, tension: float = 0.0,
                      grenades: Sequence = ()) -> None:
         """Render one full frame: world -> rain -> lighting ->
-        cinematic post-processing.  The HUD is drawn by the caller on top
-        of the result, so UI stays perfectly readable."""
+        lightweight atmospheric rendering. The HUD is drawn by the caller
+        on top of the result, so UI stays perfectly readable."""
         self.time += dt
         if dt > 0:
             self._fps = self._fps * 0.9 + (1.0 / dt) * 0.1
         self.screen.fill((30, 26, 20))
-        # When post-processing is enabled, draw the world directly into the
-        # post scene surface.  This reuses that buffer as the world target
-        # (no separate copy) so the post chain reads it in place, saving a
-        # full-frame blit and an extra surface allocation per frame.
-        target = self.post.scene if self.post.enabled else self.screen
-        target.fill((30, 26, 20))
-        redirected = target is not self.screen
-        if redirected:
-            # World render helpers read self.screen as their target; point it
-            # at the scene surface for this frame and restore it after.
-            self._render_target = self.screen
-            self.screen = target
+        # Draw directly to the display surface. No intermediate full-screen
+        # buffers or per-pixel image transforms are used.
         self.draw_world(world, player, zombies, pickups, bullets, grenades)
         self._draw_rain(dt, world)
         self._draw_weather_tint()
-        if redirected:
-            self.screen = self._render_target
-            del self._render_target
-        # -- cinematic post-processing (before the HUD) ------------------
         if player is not None:
             hp = getattr(player, "hp", 0.0)
             if self._last_hp is not None and hp < self._last_hp - 0.01:
-                amt = min(1.0, (self._last_hp - hp) / 12.0)
-                self.post.on_damage(amt)
+                damage = min(1.0, (self._last_hp - hp) / 12.0)
+                self._damage_flash = max(self._damage_flash, 0.22 + 0.20 * damage)
                 self.shake.add(4.0, 0.5)
             self._last_hp = hp
-            w = player.weapon
-            if w is not None and w.muzzle_timer > 0.04:
-                self.shake.add(1.4, 0.18)     # restrained recoil kick
-        self.post.update(dt, tension)
-        if self.post.enabled:
-            # The scene surface already holds the rendered world (blotted
-            # above), so no extra copy is needed.
-            off = self.shake.offset()
-            if off != (0, 0):
-                # Hide the exposed edge strip left by the shake offset using a
-                # cached solid surface (no per-frame allocation).
-                self._edge_fill.fill((16, 13, 10))
-                self.screen.blit(self._edge_fill, (0, 0))
-            self.post.present(self.screen, player,
-                              low_hp=(player is not None and
-                                      player.hp < 30.0),
-                              dt=dt, tension=tension, offset=off)
-            # present() composited the processed scene onto self.screen.
+            weapon = player.weapon
+            if weapon is not None and weapon.muzzle_timer > 0.04:
+                self.shake.add(1.4, 0.18)
+        if self._damage_flash > 0.0:
+            alpha = min(72, int(72 * self._damage_flash / 0.42))
+            self._damage_overlay.fill((125, 18, 12, alpha))
+            self.screen.blit(self._damage_overlay, (0, 0))
+            self._damage_flash = max(0.0, self._damage_flash - dt)
+        dx, dy = self.shake.offset()
+        if dx or dy:
+            self.screen.scroll(dx, dy)
+            edge = max(abs(dx), abs(dy))
+            if dy > 0:
+                pygame.draw.rect(self.screen, (16, 13, 10), (0, 0, self.W, edge))
+            elif dy < 0:
+                pygame.draw.rect(self.screen, (16, 13, 10), (0, self.H-edge, self.W, edge))
+            if dx > 0:
+                pygame.draw.rect(self.screen, (16, 13, 10), (0, 0, edge, self.H))
+            elif dx < 0:
+                pygame.draw.rect(self.screen, (16, 13, 10), (self.W-edge, 0, edge, self.H))
         # Flashlight state no longer applies a full-screen darkness overlay.
         # Ambient world lighting stays consistent; only the directional beam
         # is toggled in VisualEnhancement.apply_lighting().
@@ -624,7 +592,6 @@ class Renderer:
                 "consolas,couriernew,monospace", 16)
         lines = [
             f"FPS: {self._fps:5.1f}",
-            f"Post FX: {'ON' if self.post.enabled else 'OFF'} ({self.post.render_backend})",
             f"Player world: ({d['player_x']:.2f}, {d['player_y']:.2f})",
             f"Player screen: ({d['player_sx']:.0f}, {d['player_sy']:.0f})",
             f"Camera: ({d['cam_x']:.2f}, {d['cam_y']:.2f})  zoom={d['cam_zoom']:.2f}",
