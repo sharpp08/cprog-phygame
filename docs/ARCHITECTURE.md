@@ -8,8 +8,8 @@
 | Procedural art and sprite frames | `engine/asset_manager.py` | One-time generation and resource lookup |
 | Bounded transformed-surface cache | `engine/resource_cache.py` | LRU reuse with a hard entry cap |
 | World drawing | `engine/renderer.py`, `graphics/render_pipeline.py` | Ordered, independently timed render passes |
-| Post-processing and screen shake | `graphics/post_processing.py` | Cinematic frame treatment |
-| Shader setup | `graphics/shader_manager.py`, `shaders/` | Optional GPU path and fallback |
+| Screen shake | `engine/screen_shake.py` | Lightweight camera feedback |
+
 | Weather simulation | `systems/weather.py` | Headless weather state and events |
 | World creation/navigation | `world/`, `systems/world_manager.py` | Map data, obstacles, collision and live world |
 | Gameplay rules | `systems/`, `entities/` | Combat, AI, survival, progression and entities |
@@ -18,7 +18,7 @@
 ## Implemented foundations
 
 - Rendering is an ordered pipeline: ground, water, depth-sorted entities,
-  projectiles, particles, lighting and film grain.
+  projectiles, particles, and lighting.
 - Pass timing is opt-in and visible in the existing renderer debug overlay.
 - Renderer transformation caches and the asset zoom cache are bounded LRU
   caches, preventing unlimited growth as zoom and animation variants change.
