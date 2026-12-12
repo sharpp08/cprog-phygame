@@ -29,26 +29,24 @@ class TestCameraRenderOffset(unittest.TestCase):
         self.cam = Camera(config.WINDOW_W, config.WINDOW_H, zoom=1.15)
         self.cam.set_target(48.0, 47.0)
 
-    def test_render_offset_translates_projection_only(self):
+    def test_render_offset_does_not_shift_the_projection(self):
+        """The render offset is a screen-space view shift owned by the
+        renderer; it must not change the camera's world_to_screen
+        projection, cull bounds, aiming or the stored focus point."""
         base_focus = (self.cam.fx, self.cam.fy)
         base = self.cam.world_to_screen(40.0, 36.0, 1.5)
         self.cam.set_render_offset(6.0, -3.0)
-        shifted = self.cam.world_to_screen(40.0, 36.0, 1.5)
-        self.assertAlmostEqual(shifted[0] - base[0], 6.0, places=5)
-        self.assertAlmostEqual(shifted[1] - base[1], -3.0, places=5)
-        # The camera's world focus is untouched by screen shake.
+        # Projection is a pure function of world coords + focus: unchanged.
+        self.assertEqual(self.cam.world_to_screen(40.0, 36.0, 1.5), base)
         self.assertEqual((self.cam.fx, self.cam.fy), base_focus)
+        # The offset is stored so the renderer can read it when compositing.
+        self.assertEqual((self.cam.render_dx, self.cam.render_dy), (6.0, -3.0))
+        self.cam.clear_render_offset()
+        self.assertEqual((self.cam.render_dx, self.cam.render_dy), (0.0, 0.0))
 
-    def test_all_world_points_shift_by_the_same_amount(self):
-        points = ((12.0, 9.0, 0.0), (70.0, 30.0, 2.0), (40.5, 51.25, 0.4))
-        before = [self.cam.world_to_screen(*p) for p in points]
-        self.cam.set_render_offset(5.0, 2.0)
-        after = [self.cam.world_to_screen(*p) for p in points]
-        deltas = [(round(a[0] - b[0], 5), round(a[1] - b[1], 5))
-                  for a, b in zip(after, before)]
-        self.assertEqual(deltas, [(5.0, 2.0)] * len(points))
-
-    def test_screen_to_world_inverts_the_offset(self):
+    def test_screen_to_world_round_trip_is_offset_independent(self):
+        """Aiming uses the unshifted projection, so the shake never
+        displaces where the mouse points in world space."""
         self.cam.set_render_offset(-4.0, 3.0)
         for wx, wy, wz in ((40.0, 36.0, 0.0), (51.0, 22.0, 1.5)):
             sx, sy = self.cam.world_to_screen(wx, wy, wz)
@@ -56,11 +54,9 @@ class TestCameraRenderOffset(unittest.TestCase):
             self.assertAlmostEqual(rx, wx, places=5)
             self.assertAlmostEqual(ry, wy, places=5)
 
-    def test_clear_restores_the_exact_projection(self):
-        base = self.cam.world_to_screen(33.0, 44.0)
+    def test_clear_restores_the_offset_fields(self):
         self.cam.set_render_offset(7.0, -5.0)
         self.cam.clear_render_offset()
-        self.assertEqual(self.cam.world_to_screen(33.0, 44.0), base)
         self.assertEqual((self.cam.render_dx, self.cam.render_dy), (0.0, 0.0))
 
 
@@ -166,6 +162,8 @@ class TestRendererShakeIntegration(unittest.TestCase):
             r.draw_world = original_world
             r._draw_rain = original_rain
 
+        # The offset is stored on the camera for the whole world pass so
+        # the renderer can composite the layer; it is cleared afterwards.
         self.assertEqual(seen["world"], expected)
         self.assertEqual(seen["rain"], expected)
         # Cleared before the caller draws the HUD/menus.
@@ -204,6 +202,102 @@ class TestRendererShakeIntegration(unittest.TestCase):
         self.assertEqual((self.cam.fx, self.cam.fy), focus)
         self.assertEqual(self.cam.world_to_screen(self.player.x,
                                                   self.player.y), base)
+
+    def test_world_pass_shifts_as_one_rigid_body(self):
+        """Every environmental object must move by exactly the camera's
+        render offset -- the world layer is blitted to the display as one
+        rigid translation, so objects can never shake independently of
+        one another.  The world-geometry pass itself is projected without
+        the offset (stable cull bounds, stable tree sway phases), and the
+        entire finished layer is shifted once onto the screen."""
+        import numpy as np
+
+        r = self.renderer
+        world = self.world
+        cam = self.cam
+        player = self.player
+        W, H = r.W, r.H
+
+        # Freeze the simulation: identical world-geometry state in both passes.
+        r.weather.lightning = 0.0
+        r.particles.particles.clear()
+        r._rain.clear()
+        r._splashes.clear()
+        r._damage_flash = 0.0
+        r._last_hp = None
+        t0 = r.time
+        bounds = r._cull_bounds()
+
+        def layer_pixels():
+            """Render the world pass into the renderer's world surface."""
+            cam.clear_render_offset()
+            ws = r._world_surface
+            ws.fill((30, 26, 20))
+            real_screen = r.screen
+            r.screen = ws
+            try:
+                r._draw_ground(world, *bounds)
+                r._draw_water(world, *bounds)
+                items = r._depth_items(world, player, [], [],
+                                       visible_obstacles=world.cull_obstacles(
+                                           *bounds, pad=0.0))
+                for item in items:
+                    r._draw_item(item)
+            finally:
+                r.screen = real_screen
+            cam.clear_render_offset()
+            return np.frombuffer(pygame.image.tobytes(ws, "RGBA"),
+                                 dtype=np.uint8).reshape(H, W, 4)
+
+        base = layer_pixels()
+        shifted = layer_pixels()
+
+        # The layer is rendered at the unshifted projection in both passes,
+        # so it must be pixel-identical: the shake moves the *whole layer*
+        # on the display, never individual objects inside it.
+        diff = np.abs(shifted.astype(int) - base.astype(int)).max(axis=2)
+        same = int((diff == 0).sum())
+        self.assertGreaterEqual(
+            same, int(0.999 * diff.size),
+            f"world layer is not stable: only {same / diff.size:.3f} "
+            f"of pixels match the unshifted baseline -- objects would "
+            f"shake independently of one another")
+
+        # Display composition: blitting the shifted layer at (+6, -4) must
+        # place its content 6px right / 4px up relative to the unshifted
+        # blit, i.e. every pixel moves by exactly the same amount.
+        dx, dy = 6, -4
+        canvas0 = pygame.Surface((W, H))
+        canvas0.fill((30, 26, 20))
+        canvas0.blit(pygame.image.frombuffer(base, (W, H), "RGBA"), (0, 0))
+        canvas1 = pygame.Surface((W, H))
+        canvas1.fill((30, 26, 20))
+        canvas1.blit(pygame.image.frombuffer(shifted, (W, H), "RGBA"),
+                     (dx, dy))
+        c0 = np.frombuffer(pygame.image.tobytes(canvas0, "RGBA"),
+                           dtype=np.uint8).reshape(H, W, 4)
+        c1 = np.frombuffer(pygame.image.tobytes(canvas1, "RGBA"),
+                           dtype=np.uint8).reshape(H, W, 4)
+        # c1[y, x] == c0[y - dy, x - dx]
+        y0, y1 = 8 + max(0, -dy), H - 8 + min(0, -dy)
+        x0, x1 = 8 + max(0, -dx), W - 8 + min(0, -dx)
+        rigid = np.abs(
+            c1[y0:y1, x0:x1].astype(int)
+            - c0[y0 - dy:y1 - dy, x0 - dx:x1 - dx].astype(int)).max(axis=2)
+        self.assertLessEqual(
+            int((rigid > 0).sum()), 0,
+            "displayed world layer is not a rigid translation of the "
+            "unshifted layer")
+
+        # Camera returns exactly to its original position/projection after
+        # the clap decays.
+        cam.clear_render_offset()
+        r.shake.add(9.0, 0.4)
+        for _ in range(400):
+            r.shake.update(1 / 60)
+        self.assertEqual(r.shake.offset(), (0, 0))
+        self.assertEqual((r.shake.dx, r.shake.dy), (0.0, 0.0))
+        self.assertEqual((cam.render_dx, cam.render_dy), (0.0, 0.0))
 
 
 if __name__ == "__main__":

@@ -44,6 +44,14 @@ class Renderer:
         self._last_hp: Optional[float] = None
         self._rain: list = []
         self._splashes: list = []
+        # The world pass (terrain, water, props, actors, particles, rain and
+        # the lighting vignette) is rendered into this full-screen layer at
+        # the camera's unshifted projection, then blitted to the display with
+        # the shake offset applied exactly once.  That keeps cull bounds,
+        # tree sway and water tiles numerically identical frame to frame --
+        # only the whole layer moves -- so environmental objects can never
+        # appear to shake independently of one another.
+        self._world_surface = pygame.Surface((self.W, self.H)).convert()
         self._rain_layer = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self._weather_tint = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self._lightning_flash = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
@@ -95,6 +103,7 @@ class Renderer:
     def _prep_fog(self) -> None:
         """Resize cached atmosphere surfaces after a display mode change."""
         self.visual.resize(self.W, self.H)
+        self._world_surface = pygame.Surface((self.W, self.H)).convert()
         self._rain_layer = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self._weather_tint = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
         self._lightning_flash = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
@@ -615,58 +624,86 @@ class Renderer:
                      grenades: Sequence = ()) -> None:
         """Render one full frame: world -> rain -> lighting ->
         lightweight atmospheric rendering. The HUD is drawn by the caller
-        on top of the result, so UI stays perfectly readable."""
+        on top of the result, so UI stays perfectly readable.
+
+        Screen shake is a *screen-space* view offset, not a change to the
+        camera's world coordinates:
+
+        1. The world pass (terrain, water, props, actors, rain and the
+           lighting vignette) is drawn into ``_world_surface`` at the
+           camera's unshifted projection.
+        2. That whole layer is blitted to the display with the shake
+           offset applied exactly once, so every environmental object
+           moves together as one rigid body.
+        3. The offset is cleared before returning, which keeps the HUD,
+           inventory and menus drawn by the caller perfectly stationary
+           and never leaks into aiming / collision / the next frame.
+        """
         self.time += dt
         if dt > 0:
             self._fps = self._fps * 0.9 + (1.0 / dt) * 0.1
-        self.screen.fill((30, 26, 20))
-        # Draw directly to the display surface. No intermediate full-screen
-        # buffers or per-pixel image transforms are used.
-        #
-        # Screen shake is a render-only projection offset: it is applied once
-        # to the camera for the duration of this frame, so every world object
-        # (terrain, water, props, actors, rain) shifts together while their
-        # world coordinates, collision and the camera focus stay untouched.
-        # It is cleared before returning, which keeps the HUD, inventory and
-        # menus drawn by the caller perfectly stationary.
         shake_dx, shake_dy = self.shake.offset()
         self.cam.set_render_offset(shake_dx, shake_dy)
+        # The camera projection is intentionally *not* shifted by the
+        # render offset: it stays a pure function of the world focus.  The
+        # offset is stored on the camera so it can be read back after the
+        # frame (used by tests / tools) and cleared in the ``finally``.
         try:
-            self.draw_world(world, player, zombies, pickups, bullets, grenades)
-            self._draw_rain(dt, world)
-            self._draw_weather_tint()
-            if player is not None:
-                hp = getattr(player, "hp", 0.0)
-                if self._last_hp is not None and hp < self._last_hp - 0.01:
-                    damage = min(1.0, (self._last_hp - hp) / 12.0)
-                    self._damage_flash = max(self._damage_flash,
-                                             0.22 + 0.20 * damage)
-                    self.shake.add(4.0, 0.5)
-                self._last_hp = hp
-                weapon = player.weapon
-                if weapon is not None and weapon.muzzle_timer > 0.04:
-                    self.shake.add(1.4, 0.18)
+            # --- world pass into the unshifted layer -----------------
+            ws = self._world_surface
+            ws.fill((30, 26, 20))
+            # All object renderers target ``self.screen``; for the duration
+            # of the world pass we draw into the layer instead.
+            real_screen = self.screen
+            self.screen = ws
+            try:
+                self.draw_world(world, player, zombies, pickups, bullets, grenades)
+                self._draw_rain(dt, world)
+                self._draw_weather_tint()
+                # Flashlight vignette / environmental lighting.
+                if player is not None:
+                    hp = getattr(player, "hp", 0.0)
+                    if self._last_hp is not None and hp < self._last_hp - 0.01:
+                        damage = min(1.0, (self._last_hp - hp) / 12.0)
+                        self._damage_flash = max(self._damage_flash,
+                                                 0.22 + 0.20 * damage)
+                        self.shake.add(4.0, 0.5)
+                    self._last_hp = hp
+                    weapon = player.weapon
+                    if weapon is not None and weapon.muzzle_timer > 0.04:
+                        self.shake.add(1.4, 0.18)
+                # Lightning bolt + flash are world-anchored; draw them on
+                # the same layer so they shift with the storm.
+                flash = float(self.weather.lightning)
+                if flash > 0.02:
+                    flash_alpha = max(0, min(225, int(18 + 205 * flash)))
+                    self._lightning_tint.fill((205, 222, 245, flash_alpha))
+                    ws.blit(self._lightning_tint, (0, 0))
+                    self._draw_lightning_bolt()
+                elif flash <= 0.0:
+                    self._lightning_strike = None
+            finally:
+                self.screen = real_screen
+
+            # --- composite the layer onto the display, shifted -------
+            # The screen was already filled with the base colour in
+            # previous frames; clear it first so the edge bands reveal
+            # the dark background instead of a stale frame.
+            self.screen.fill((30, 26, 20))
+            if shake_dx or shake_dy:
+                # One blit of the whole world layer at the shake offset.
+                # The 6-px border is filled with the background colour so
+                # no edge artefacts appear.
+                self.screen.blit(ws, (int(shake_dx), int(shake_dy)))
+            else:
+                self.screen.blit(ws, (0, 0))
+
+            # --- damage overlay (screen-space, does not shake) ------
             if self._damage_flash > 0.0:
                 alpha = min(72, int(72 * self._damage_flash / 0.42))
                 self._damage_overlay.fill((125, 18, 12, alpha))
                 self.screen.blit(self._damage_overlay, (0, 0))
                 self._damage_flash = max(0.0, self._damage_flash - dt)
-            # Flashlight state no longer applies a full-screen darkness overlay.
-            # Ambient world lighting stays consistent; only the directional beam
-            # is toggled in VisualEnhancement.apply_lighting().
-
-            # Lightning briefly illuminates the scene before the HUD. The
-            # bolt is world-anchored, so it shares the same render offset as
-            # the world it strikes.
-            flash = float(self.weather.lightning)
-            if flash > 0.02:
-                # Brief blue-white atmospheric flash after the world-space bolt.
-                flash_alpha = max(0, min(225, int(18 + 205 * flash)))
-                self._lightning_tint.fill((205, 222, 245, flash_alpha))
-                self.screen.blit(self._lightning_tint, (0, 0))
-                self._draw_lightning_bolt()
-            elif flash <= 0.0:
-                self._lightning_strike = None
 
             if self.show_debug:
                 self._draw_debug()

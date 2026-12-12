@@ -60,11 +60,17 @@ class Camera:
 
     # -- render-only shake offset --------------------------------------
     def set_render_offset(self, dx: float, dy: float) -> None:
-        """Shift the projected world view without moving the camera itself.
+        """Store a temporary render-only view offset.
 
-        The offset is added once by the projection helpers, so every world
-        object (terrain, water, props, actors, rain) shifts together by the
-        same amount. It never affects collision or the stored focus point.
+        The offset is owned by the renderer, which applies it once when it
+        blits the finished world surface onto the display (see
+        ``Renderer.render_frame``).  It is intentionally NOT added to
+        :meth:`world_to_screen` / :meth:`screen_to_world` so that the camera
+        projection stays a pure function of the world coordinates and the
+        camera focus.  Keeping the projection clean means cull bounds, tree
+        sway phases, water tiles and every other object renderer see exactly
+        the same, stable coordinates on every frame -- the only thing that
+        moves is the whole rendered world layer, shifted as one unit.
         """
         self.render_dx = float(dx)
         self.render_dy = float(dy)
@@ -77,15 +83,14 @@ class Camera:
     # ------------------------------------------------------------------
     def world_to_screen(self, x: float, y: float, z: float = 0.0) -> Tuple[float, float]:
         sx = (x - y - self.fx + self.fy) * config.SCALE_X * self.zoom \
-            + self.sw / 2.0 + self.render_dx
+            + self.sw / 2.0
         sy = (x + y - self.fx - self.fy) * config.SCALE_Y * self.zoom \
-            - z * config.HEIGHT_SCALE * self.zoom + self.sh / 2.0 \
-            + self.render_dy
+            - z * config.HEIGHT_SCALE * self.zoom + self.sh / 2.0
         return sx, sy
 
     def screen_to_world(self, sx: float, sy: float, z: float = 0.0) -> Tuple[float, float]:
-        a = (sx - self.render_dx - self.sw / 2.0) / (config.SCALE_X * self.zoom)
-        b = (sy - self.render_dy - self.sh / 2.0
+        a = (sx - self.sw / 2.0) / (config.SCALE_X * self.zoom)
+        b = (sy - self.sh / 2.0
              + z * config.HEIGHT_SCALE * self.zoom) / \
             (config.SCALE_Y * self.zoom)
         x = self.fx + (a + b) / 2.0
