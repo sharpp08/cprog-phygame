@@ -121,6 +121,7 @@ class EnvironmentRenderer:
         phase = int(r.time * 1.7)
         t = r.time
         z = cam.zoom
+        water_z = self._water_surface_z(world)
 
         for i, (tx, ty) in enumerate(world.water_tiles):
             if tx < minx or tx > maxx or ty < miny or ty > maxy:
@@ -130,7 +131,6 @@ class EnvironmentRenderer:
             # Every tile shares one flat pond elevation. Per-tile terrain
             # samples make neighbouring water diamonds drift vertically and
             # leave black gaps between otherwise adjacent tiles.
-            water_z = self._water_surface_z(world)
             x, y = cam.iso_to_screen(tx + 0.5, ty + 0.5, water_z)
             if x < -40 or x > r.W + 40 or y < -40 or y > r.H + 40:
                 continue
