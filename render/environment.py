@@ -49,18 +49,37 @@ class EnvironmentRenderer:
         r._apply_lighting(world, player, zombies)
 
     # ------------------------------------------------------------------
+    @staticmethod
+    def _water_surface_z(world) -> float:
+        """Return one level height for the entire pond surface.
+
+        The procedural terrain height field is intentionally uneven. Sampling
+        it independently for every water tile tilts and separates adjacent
+        diamonds, exposing the clear colour as black gaps. Water is a flat
+        surface, so sample the centre of the authored pond once instead.
+        """
+        tiles = getattr(world, "water_tiles", ())
+        if not tiles:
+            return 0.0
+        cx = sum(tx + 0.5 for tx, _ in tiles) / len(tiles)
+        cy = sum(ty + 0.5 for _, ty in tiles) / len(tiles)
+        return world.height_at(cx, cy) * config.TERRAIN_HEIGHT_SCALE
+
+    # ------------------------------------------------------------------
     def _draw_ground(self, world, minx, miny, maxx, maxy) -> None:
         r = self.r
         cam = r.cam
         assets = r.assets
         w, h = world.W, world.H
+        water_z = self._water_surface_z(world)
         for ty in range(miny, min(maxy, h)):
             row = world.tiles[ty]
             for tx in range(minx, min(maxx, w)):
                 t = row[tx]
-                x, y = cam.iso_to_screen(tx + 0.5, ty + 0.5,
-                                         world.height_at(tx + 0.5, ty + 0.5)
-                                         * config.TERRAIN_HEIGHT_SCALE)
+                tile_z = (water_z if t == config.T_LILY else
+                          world.height_at(tx + 0.5, ty + 0.5)
+                          * config.TERRAIN_HEIGHT_SCALE)
+                x, y = cam.iso_to_screen(tx + 0.5, ty + 0.5, tile_z)
                 if x < -40 or x > r.W + 40 or y < -40 or y > r.H + 40:
                     continue
                 if t == config.T_WATER:
@@ -102,17 +121,16 @@ class EnvironmentRenderer:
         phase = int(r.time * 1.7)
         t = r.time
         z = cam.zoom
+        water_z = self._water_surface_z(world)
 
         for i, (tx, ty) in enumerate(world.water_tiles):
             if tx < minx or tx > maxx or ty < miny or ty > maxy:
                 continue
             if world.tiles[ty][tx] != config.T_WATER:
                 continue
-            # Water tiles must use the same sampled terrain elevation as
-            # ground/lily tiles. Drawing them at z=0 offsets them from the
-            # raised terrain plane and exposes the dark clear colour between
-            # diamonds, producing a broken black pond with isolated blue tiles.
-            water_z = world.height_at(tx + 0.5, ty + 0.5) * config.TERRAIN_HEIGHT_SCALE
+            # Every tile shares one flat pond elevation. Per-tile terrain
+            # samples make neighbouring water diamonds drift vertically and
+            # leave black gaps between otherwise adjacent tiles.
             x, y = cam.iso_to_screen(tx + 0.5, ty + 0.5, water_z)
             if x < -40 or x > r.W + 40 or y < -40 or y > r.H + 40:
                 continue
