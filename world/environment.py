@@ -32,6 +32,22 @@ class World:
         self.water_tiles = data["water_tiles"]
         self.lily_tiles = data["lily_tiles"]
         self.bridge = data["bridge"]
+        # Cached pond bounds let the weather system decide when the player is
+        # inside the thunderstorm without rescanning tiles every frame.
+        if self.water_tiles:
+            self.pond_center = (
+                sum(x + 0.5 for x, _ in self.water_tiles) / len(self.water_tiles),
+                sum(y + 0.5 for _, y in self.water_tiles) / len(self.water_tiles),
+            )
+            self.pond_radius = max(
+                5.0,
+                max(math.hypot(x + 0.5 - self.pond_center[0],
+                               y + 0.5 - self.pond_center[1])
+                    for x, y in self.water_tiles),
+            )
+        else:
+            self.pond_center = (0.0, 0.0)
+            self.pond_radius = 0.0
         self.shrine = data["shrine"]
         self.waterfall = data["waterfall"]
         self.ruin = data["ruin"]
@@ -62,6 +78,16 @@ class World:
         a = self.elevation[y0][x0] * (1.0 - fx) + self.elevation[y0][x1] * fx
         b = self.elevation[y1][x0] * (1.0 - fx) + self.elevation[y1][x1] * fx
         return a * (1.0 - fy) + b * fy
+
+    # ------------------------------------------------------------------
+    def near_pond(self, x: float, y: float, margin: float = 0.0) -> bool:
+        """True while ``(x, y)`` is within the pond's storm influence."""
+        if not self.water_tiles:
+            return False
+        dx = float(x) - self.pond_center[0]
+        dy = float(y) - self.pond_center[1]
+        radius = self.pond_radius + max(0.0, float(margin))
+        return dx * dx + dy * dy <= radius * radius
 
     # ------------------------------------------------------------------
     def update(self, dt: float) -> None:

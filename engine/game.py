@@ -250,6 +250,7 @@ class Game:
     def start_new(self) -> None:
         # Fade out of whatever screen we are on into the loading interstitial
         # so world generation never starts from a black or stale frame.
+        self.audio.stop_weather()
         self._crossfade(lambda: self.loading_screen.draw(
             self.screen, 0.0, "GENERATING A NEW WORLD"), duration=0.45)
         self._show_loading_screen("GENERATING A NEW WORLD")
@@ -354,6 +355,7 @@ class Game:
 
     # ------------------------------------------------------------------
     def load_game(self) -> bool:
+        self.audio.stop_weather()
         self._crossfade(lambda: self.loading_screen.draw(
             self.screen, 0.0, "RESTORING YOUR LAST JOURNEY"), duration=0.45)
         self._show_loading_screen("RESTORING YOUR LAST JOURNEY")
@@ -458,6 +460,7 @@ class Game:
         self.game_over = GameOver(*self.screen.get_size())
         self._run_records = self.save_manager.record_run(self.progression)
         self.audio.stop_music()
+        self.audio.stop_weather()
         # A lost run must not be offered as a resumable Continue save with
         # zero HP. Progress is saved only when the player deliberately
         # returns to the main menu while still alive.
@@ -767,7 +770,7 @@ class Game:
             self.save_manager.save(self.player, self.progression,
                                    self.settings, self.survival,
                                    getattr(self, "journal", None))
-        self.audio.stop_rain()
+        self.audio.stop_weather()
         self.state = "menu"
         self.settings_menu = None
         self.pause_menu = None
@@ -910,12 +913,20 @@ class Game:
         self._update_dynamic_music(player)
         self.wm.world.update(dt)
         self.particles.update(dt, self.wm.world)
-        # weather + flashlight battery (drives flicker / rain / fog visuals)
+        # weather + flashlight battery (drives flicker / rain / fog visuals).
+        # Around the pond the weather escalates into a thunderstorm; once the
+        # player leaves, the storm hold expires and both the visuals and the
+        # ambience beds ease away.
         if self.renderer is not None:
             self.renderer.set_battery(self.survival.flashlight_battery
                                      if self.survival else 100.0)
-            self.renderer.tick_weather(dt, self.wm.world)
-            self.audio.set_rain(self.renderer.weather.rain_amount)
+            near_pond = self.wm.world.near_pond(
+                player.x, player.y, config.STORM_POND_RADIUS)
+            self.renderer.tick_weather(dt, self.wm.world, player=player,
+                                       near_pond=near_pond)
+            weather = self.renderer.weather
+            self.audio.set_rain(weather.rain_amount)
+            self.audio.set_wind(weather.wind_audio)
         # camera follow
         cam.update(self.dt, player.x, player.y)
         # damage feedback pulse
@@ -996,12 +1007,12 @@ class Game:
             # Settings can be opened directly from the main menu, before a
             # world/renderer exists. Keep the cinematic menu visible beneath
             # the settings overlay instead of leaving the display black.
-            self.audio.stop_rain()
+            self.audio.stop_weather()
             self._draw_menu_scene()
             if self.settings_menu is not None:
                 self.settings_menu.draw(self.screen, self.fonts)
         elif self.state not in ("playing", "paused"):
-            self.audio.stop_rain()
+            self.audio.stop_weather()
         if self.state == "menu":
             self._draw_menu_bg()
             self._draw_menu_scene()

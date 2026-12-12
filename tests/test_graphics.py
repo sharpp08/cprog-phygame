@@ -193,6 +193,37 @@ class TestRendererGraphicsIntegration(unittest.TestCase):
                                    [], [], [], 1 / 60.0)
         self.assertGreater(len(self.renderer._rain), 0)
 
+    def test_rain_drops_vary_in_speed_length_and_thickness(self):
+        r = self.renderer
+        r.weather.rain_amount = 1.0
+        r._apply_quality(3)
+        r.render_frame(self.world, self.player, [], [], [], 1 / 60.0)
+        drops = r._rain
+        self.assertGreater(len(drops), 100)
+        self.assertGreater(len({round(d[3], 3) for d in drops}), 5)
+        self.assertGreater(len({round(d[5], 3) for d in drops}), 5)
+        self.assertGreater(len({d[6] for d in drops}), 1)
+
+    def test_thunder_arrival_triggers_camera_shake(self):
+        r = self.renderer
+        r.shake._mag = r.shake._t = r.shake._decay = 0.0
+        r.weather._thunder_queue = [[0.0, 0.9, 7.0, 0.0]]
+        r.tick_weather(0.1, self.world, player=self.player)
+        self.assertGreater(r.shake._mag, 0.0)
+
+    def test_pond_rain_impact_creates_water_rings(self):
+        r = self.renderer
+        cx, cy = self.world.pond_center
+        r.cam.set_target(cx, cy)
+        r.cam.clamp(0, 0, self.world.W, self.world.H)
+        r.weather.rain_amount = 1.0
+        r._splashes.clear()
+        # Force one drop to land on the pond this frame.
+        r._rain = [[cx, cy, 0.02, 1.2, 0.9, 1.0, 1, 0.0]]
+        r._draw_rain(1 / 60.0, self.world)
+        self.assertTrue(r._splashes)
+        self.assertTrue(any(splash[6] for splash in r._splashes))
+
 
 class TestSettingsPersistence(unittest.TestCase):
     def test_graphics_settings_roundtrip(self):
