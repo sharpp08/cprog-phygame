@@ -622,53 +622,58 @@ class Renderer:
         self.screen.fill((30, 26, 20))
         # Draw directly to the display surface. No intermediate full-screen
         # buffers or per-pixel image transforms are used.
-        self.draw_world(world, player, zombies, pickups, bullets, grenades)
-        self._draw_rain(dt, world)
-        self._draw_weather_tint()
-        if player is not None:
-            hp = getattr(player, "hp", 0.0)
-            if self._last_hp is not None and hp < self._last_hp - 0.01:
-                damage = min(1.0, (self._last_hp - hp) / 12.0)
-                self._damage_flash = max(self._damage_flash, 0.22 + 0.20 * damage)
-                self.shake.add(4.0, 0.5)
-            self._last_hp = hp
-            weapon = player.weapon
-            if weapon is not None and weapon.muzzle_timer > 0.04:
-                self.shake.add(1.4, 0.18)
-        if self._damage_flash > 0.0:
-            alpha = min(72, int(72 * self._damage_flash / 0.42))
-            self._damage_overlay.fill((125, 18, 12, alpha))
-            self.screen.blit(self._damage_overlay, (0, 0))
-            self._damage_flash = max(0.0, self._damage_flash - dt)
-        dx, dy = self.shake.offset()
-        if dx or dy:
-            self.screen.scroll(dx, dy)
-            edge = max(abs(dx), abs(dy))
-            if dy > 0:
-                pygame.draw.rect(self.screen, (16, 13, 10), (0, 0, self.W, edge))
-            elif dy < 0:
-                pygame.draw.rect(self.screen, (16, 13, 10), (0, self.H-edge, self.W, edge))
-            if dx > 0:
-                pygame.draw.rect(self.screen, (16, 13, 10), (0, 0, edge, self.H))
-            elif dx < 0:
-                pygame.draw.rect(self.screen, (16, 13, 10), (self.W-edge, 0, edge, self.H))
-        # Flashlight state no longer applies a full-screen darkness overlay.
-        # Ambient world lighting stays consistent; only the directional beam
-        # is toggled in VisualEnhancement.apply_lighting().
+        #
+        # Screen shake is a render-only projection offset: it is applied once
+        # to the camera for the duration of this frame, so every world object
+        # (terrain, water, props, actors, rain) shifts together while their
+        # world coordinates, collision and the camera focus stay untouched.
+        # It is cleared before returning, which keeps the HUD, inventory and
+        # menus drawn by the caller perfectly stationary.
+        shake_dx, shake_dy = self.shake.offset()
+        self.cam.set_render_offset(shake_dx, shake_dy)
+        try:
+            self.draw_world(world, player, zombies, pickups, bullets, grenades)
+            self._draw_rain(dt, world)
+            self._draw_weather_tint()
+            if player is not None:
+                hp = getattr(player, "hp", 0.0)
+                if self._last_hp is not None and hp < self._last_hp - 0.01:
+                    damage = min(1.0, (self._last_hp - hp) / 12.0)
+                    self._damage_flash = max(self._damage_flash,
+                                             0.22 + 0.20 * damage)
+                    self.shake.add(4.0, 0.5)
+                self._last_hp = hp
+                weapon = player.weapon
+                if weapon is not None and weapon.muzzle_timer > 0.04:
+                    self.shake.add(1.4, 0.18)
+            if self._damage_flash > 0.0:
+                alpha = min(72, int(72 * self._damage_flash / 0.42))
+                self._damage_overlay.fill((125, 18, 12, alpha))
+                self.screen.blit(self._damage_overlay, (0, 0))
+                self._damage_flash = max(0.0, self._damage_flash - dt)
+            # Flashlight state no longer applies a full-screen darkness overlay.
+            # Ambient world lighting stays consistent; only the directional beam
+            # is toggled in VisualEnhancement.apply_lighting().
 
-        # Lightning briefly illuminates the scene before the HUD.
-        flash = float(self.weather.lightning)
-        if flash > 0.02:
-            # Brief blue-white atmospheric flash after the world-space bolt.
-            flash_alpha = max(0, min(225, int(18 + 205 * flash)))
-            self._lightning_tint.fill((205, 222, 245, flash_alpha))
-            self.screen.blit(self._lightning_tint, (0, 0))
-            self._draw_lightning_bolt()
-        elif flash <= 0.0:
-            self._lightning_strike = None
+            # Lightning briefly illuminates the scene before the HUD. The
+            # bolt is world-anchored, so it shares the same render offset as
+            # the world it strikes.
+            flash = float(self.weather.lightning)
+            if flash > 0.02:
+                # Brief blue-white atmospheric flash after the world-space bolt.
+                flash_alpha = max(0, min(225, int(18 + 205 * flash)))
+                self._lightning_tint.fill((205, 222, 245, flash_alpha))
+                self.screen.blit(self._lightning_tint, (0, 0))
+                self._draw_lightning_bolt()
+            elif flash <= 0.0:
+                self._lightning_strike = None
 
-        if self.show_debug:
-            self._draw_debug()
+            if self.show_debug:
+                self._draw_debug()
+        finally:
+            # Never leak the shake into gameplay input, menus or the next
+            # frame; the base camera focus was never modified to begin with.
+            self.cam.clear_render_offset()
 
 
 

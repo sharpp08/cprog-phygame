@@ -31,7 +31,7 @@ The playable forest is now 96 × 96 tiles (4× the previous 48 × 48 area). Gene
 - Rain drops carry per-drop speed, streak length, thickness and slant. A smooth gust envelope (`Weather.gust`) widens the rain slant and drives tree/bush sway and lean.
 - Lightning picks a near, mid or distant distance band. The flash is world-anchored at that distance; off-screen strikes light the distant canopy instead of drawing a misplaced bolt. Each flash respects the existing full-scene tint and adds a brief pale sheen to the pond.
 - Thunder is queued with a distance-derived delay (clamped at 2.8 s), so the flash always precedes the clap. Claps select near/far synthesized layers, use stereo pan, and protect a reserved mixer channel so loud strikes do not stack.
-- Camera shake is added when the thunderclap arrives, scaled by clap power. It is a screen-space offset only; camera world coordinates, aiming and collision are untouched.
+- Camera shake is added when the thunderclap arrives, scaled by clap power. `Camera` keeps the shake as a temporary render-only projection offset (`render_dx`/`render_dy`) that is applied once for the world pass and cleared before the HUD/menus are drawn. Terrain, props, vegetation, water, actors, collision, aiming and the camera's stored focus are never moved, and the offset returns to exact zero so repeated claps cannot drift.
 - Pond rain rings and lightning sheen are colour-blended over the existing flat water polygons. They respect the quality preset and allocate no per-frame surfaces.
 - Rain ambience, wind-gust ambience and thunder all stop through `AudioManager.stop_weather()` when returning to menus/settings, loading a save, or ending a run.
 
