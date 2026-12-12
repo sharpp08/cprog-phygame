@@ -37,11 +37,17 @@ class Weapon:
         return self.mag == 0
 
     @property
+    def reload_time(self) -> float:
+        """Effective reload duration, shortened by a reinforced spring."""
+        base = float(self.spec["reload_time"])
+        return base * (0.78 if "reinforced_spring" in self.attachments else 1.0)
+
+    @property
     def reload_progress(self) -> float:
         """Normalised reload animation progress (zero when not reloading)."""
         if not self.reloading:
             return 0.0
-        total = max(0.001, float(self.spec["reload_time"]))
+        total = max(0.001, self.reload_time)
         return max(0.0, min(1.0, 1.0 - self.reload_timer / total))
 
     # ------------------------------------------------------------------
@@ -54,13 +60,15 @@ class Weapon:
         if not self.can_fire():
             return None
         self.mag -= 1
-        self.fire_cooldown = 1.0 / self.spec["fire_rate"]
-        self.recoil = min(1.0, self.recoil + self.spec["recoil"])
+        # A reinforced spring cycles faster and tames felt recoil.
+        cycle = 0.88 if "reinforced_spring" in self.attachments else 1.0
+        self.fire_cooldown = (1.0 / self.spec["fire_rate"]) * cycle
+        recoil_scale = 0.72 if "reinforced_spring" in self.attachments else 1.0
+        self.recoil = min(1.0, self.recoil + self.spec["recoil"] * recoil_scale)
         self.muzzle_timer = 0.06
         spread_scale = 0.68 if "scope" in self.attachments else 1.0
-        damage_scale = 1.08 if "reinforced_spring" in self.attachments else 1.0
         return {
-            "damage": self.spec["damage"] * damage_scale,
+            "damage": self.spec["damage"],
             "speed": self.spec["bullet_speed"],
             "range": self.spec["range"],
             "spread": self.spec["spread"] * spread_scale,
@@ -74,7 +82,7 @@ class Weapon:
         if self.reloading or self.mag == self.mag_size or self.reserve <= 0:
             return False
         self.reloading = True
-        self.reload_timer = self.spec["reload_time"]
+        self.reload_timer = self.reload_time
         return True
 
     def update(self, dt: float) -> None:
@@ -95,8 +103,7 @@ class Weapon:
 
     def install_attachment(self, attachment: str) -> bool:
         """Install a compatible field upgrade once; safe for old saves."""
-        if attachment not in ("scope", "extended_mag", "suppressor",
-                              "reinforced_spring"):
+        if attachment not in config.ATTACHMENT_ORDER:
             return False
         if attachment in self.attachments:
             return False
@@ -123,10 +130,22 @@ class Weapon:
 
     @classmethod
     def from_dict(cls, d: Dict) -> "Weapon":
-        w = cls(d["kind"])
-        w.mag = d.get("mag", w.mag_size)
-        w.reserve = d.get("reserve", w.reserve)
-        for attachment in d.get("attachments", []):
-            w.install_attachment(str(attachment))
-        w.mag = max(0, min(w.mag_size, int(d.get("mag", w.mag))))
+        if not isinstance(d, dict):
+            d = {}
+        kind = str(d.get("kind", "pistol"))
+        w = cls(kind if kind in config.WEAPONS else "pistol")
+        attachments = d.get("attachments", ())
+        if isinstance(attachments, (list, tuple, set)):
+            for attachment in attachments:
+                w.install_attachment(str(attachment))
+        try:
+            mag = int(d.get("mag", w.mag_size))
+        except (TypeError, ValueError):
+            mag = w.mag_size
+        try:
+            reserve = int(d.get("reserve", w.reserve))
+        except (TypeError, ValueError):
+            reserve = w.reserve
+        w.mag = max(0, min(w.mag_size, mag))
+        w.reserve = max(0, min(w.spec["reserve_max"], reserve))
         return w

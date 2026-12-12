@@ -38,7 +38,20 @@ class ExpandedEnvironmentTests(unittest.TestCase):
 
     def test_tree_trunks_are_solid_but_use_round_collision(self):
         world = build_world(seed=99)
-        tree = world.obstacles_of("tree")[0]
+        # Pick a trunk with a clear neighbouring tile so an adjacent tree or
+        # rock cannot legitimately push the probe point. Map generation order
+        # is not part of the contract this test checks.
+        tree = None
+        direction = 1
+        for candidate in world.obstacles_of("tree"):
+            cx, cy = int(candidate.x), int(candidate.y)
+            if not world.grid.is_blocked(cx + 1, cy):
+                tree, direction = candidate, 1
+                break
+            if not world.grid.is_blocked(cx - 1, cy):
+                tree, direction = candidate, -1
+                break
+        self.assertIsNotNone(tree)
         tx, ty = int(tree.x), int(tree.y)
         self.assertTrue(world.grid.is_blocked(tx, ty))
         radius = world.grid.circle_blocks[(tx, ty)]
@@ -47,7 +60,8 @@ class ExpandedEnvironmentTests(unittest.TestCase):
         self.assertGreater(
             ((blocked[0] - center[0]) ** 2 +
              (blocked[1] - center[1]) ** 2) ** 0.5, 0.0)
-        near = (center[0] + radius + config.PLAYER_RADIUS + 0.04, center[1])
+        near = (center[0] + direction * (radius + config.PLAYER_RADIUS + 0.04),
+                center[1])
         resolved = world.grid.resolve_circle(near, config.PLAYER_RADIUS)
         self.assertAlmostEqual(resolved[0], near[0], places=6)
         self.assertAlmostEqual(resolved[1], near[1], places=6)

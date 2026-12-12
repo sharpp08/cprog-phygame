@@ -1,5 +1,4 @@
-"""Headless unit tests for the graphics upgrade: post pipeline, quality
-presets, shader management, weather, particles and renderer integration."""
+"""Headless tests for lightweight Pygame rendering, weather, and particles."""
 from __future__ import annotations
 
 import os
@@ -16,8 +15,7 @@ import pygame
 
 import config
 from graphics import quality_settings
-from graphics.post_processing import PostPipeline, ScreenShake
-from graphics.shader_manager import ShaderManager, build_manager
+from engine.screen_shake import ScreenShake
 from systems.weather import Weather
 from engine.particles import ParticleSystem
 from systems.save_manager import SaveManager
@@ -34,95 +32,7 @@ class TestQualitySettings(unittest.TestCase):
     def test_presets_are_monotonic(self):
         p = [quality_settings.particle_scale(q) for q in range(4)]
         self.assertTrue(p[0] <= p[1] <= p[2] <= p[3])
-        r = [quality_settings.fx_downscale(q) for q in range(4)]
-        # effect resolution scale-down shrinks as quality rises
-        self.assertTrue(r[0] >= r[1] >= r[2] >= r[3])
 
-    def test_flags_per_preset(self):
-        low = quality_settings.specs_for(0)
-        ultra = quality_settings.specs_for(3)
-        self.assertFalse(low["post_fx"])
-        self.assertFalse(low["bloom"])
-        self.assertTrue(ultra["post_fx"])
-        self.assertGreater(ultra["bloom"], 0.0)
-        self.assertGreater(ultra["chroma"], 0.0)
-        self.assertGreater(ultra["distort"], 0.0)
-        self.assertGreater(ultra["detail"], 0.0)
-        self.assertGreater(ultra["ao"], 0.0)
-        self.assertGreaterEqual(quality_settings.specs_for(1)["detail"],
-                                quality_settings.specs_for(0)["detail"])
-        # out-of-range quality indexes never raise
-        self.assertEqual(quality_settings.specs_for(9),
-                         quality_settings.specs_for(3))
-        self.assertEqual(quality_settings.specs_for(-5),
-                         quality_settings.specs_for(0))
-
-
-class TestPostPipeline(unittest.TestCase):
-    def setUp(self):
-        pygame.init()
-        self.screen = pygame.display.set_mode((320, 180))
-
-    def tearDown(self):
-        pygame.quit()
-
-    def test_disabled_pipeline_copies_scene(self):
-        pp = PostPipeline(320, 180, quality=0, post_fx=False)
-        self.assertFalse(pp.enabled)
-        pp.scene.fill((90, 100, 110))
-        player = Player(1.0, 1.0)
-        pp.present(self.screen, player)
-        self.assertEqual(tuple(self.screen.get_at((5, 5)))[:3],
-                         (90, 100, 110))
-
-    def test_present_does_not_crash_when_enabled(self):
-        pp = PostPipeline(320, 180, quality=3)
-        self.assertTrue(pp.enabled)
-        pp.scene.fill((70, 80, 90))
-        player = Player(1.0, 1.0)
-        for _ in range(5):
-            pp.update(1 / 60.0, tension=0.5)
-            pp.present(self.screen, player, low_hp=True, dt=1 / 60.0,
-                       tension=0.5)
-        px = self.screen.get_at((160, 90))
-        self.assertTrue(all(0 <= c <= 255 for c in px[:3]))
-
-    def test_damage_flash_modifies_image(self):
-        pp = PostPipeline(320, 180, quality=2)
-        pp.scene.fill((40, 40, 40))
-        player = Player(1.0, 1.0)
-        before = pp.scene.copy()
-        pp.present(self.screen, player)
-        pp.on_damage(1.0)
-        pp.scene.blit(before, (0, 0))
-        pp.present(self.screen, player)
-        # a red flash must have changed the frame
-        diff = abs(int(self.screen.get_at((160, 90))[0]) -
-                   int(before.get_at((160, 90))[0]))
-        self.assertGreater(diff, 5)
-
-    def test_low_health_heartbeat_pulse(self):
-        pp = PostPipeline(320, 180, quality=2)
-        pp.set_low_health(True, dt=0.5)
-        self.assertGreater(pp._vignette_pulse, 0.0)
-        pp.set_low_health(False, dt=1.0)
-        self.assertEqual(pp._vignette_pulse, 0.0)
-
-    def test_resize_rebuilds_buffers(self):
-        pp = PostPipeline(320, 180, quality=1)
-        pp.resize(480, 270)
-        self.assertEqual(pp.scene.get_size(), (480, 270))
-        self.assertGreater(pp._fxw, 0)
-        self.assertGreater(pp._fxh, 0)
-
-    def test_post_fx_override(self):
-        pp = PostPipeline(320, 180, quality=3, post_fx=False)
-        self.assertFalse(pp.enabled)
-        pp.resize(320, 180, quality=3, enabled=True)
-        self.assertTrue(pp.enabled)
-        # back to preset-driven (None)
-        pp.resize(320, 180, quality=0, enabled=None)
-        self.assertFalse(pp.enabled)  # low preset disables post fx
 
 
 class TestScreenShake(unittest.TestCase):
@@ -141,27 +51,6 @@ class TestScreenShake(unittest.TestCase):
         self.assertGreaterEqual(abs(dx) + abs(dy), 1)
 
 
-class TestShaderManager(unittest.TestCase):
-    def test_all_shader_sources_load(self):
-        mgr = ShaderManager()
-        expected = {"color_grading", "vignette", "film_grain",
-                    "chromatic_aberration", "bloom", "distortion",
-                    "fog", "flashlight"}
-        self.assertTrue(expected.issubset(mgr.programs.keys()))
-        for name, prog in mgr.programs.items():
-            self.assertIn("gl_FragColor", prog.source,
-                          f"{name} has no output statement")
-
-    def test_compile_is_never_fatal(self):
-        mgr = build_manager()
-        # must return without raising, whatever the GPU state is
-        self.assertIsInstance(mgr.gl_available, bool)
-        for err in mgr.errors:
-            self.assertIsInstance(err, str)
-
-    def test_vertex_source_present(self):
-        mgr = ShaderManager()
-        self.assertIn("gl_Position", mgr.vertex_source)
 
 
 class TestWeather(unittest.TestCase):
@@ -269,10 +158,9 @@ class TestRendererGraphicsIntegration(unittest.TestCase):
 
     def test_renderer_owns_graphics_subsystems(self):
         r = self.renderer
-        self.assertTrue(hasattr(r, "post"))
+        self.assertFalse(hasattr(r, "post"))
         self.assertTrue(hasattr(r, "shake"))
         self.assertTrue(hasattr(r, "weather"))
-        self.assertIsInstance(r.post, PostPipeline)
 
     def test_quality_switching_does_not_crash(self):
         for q in range(4):
@@ -281,22 +169,13 @@ class TestRendererGraphicsIntegration(unittest.TestCase):
                                        [], [], [], 1 / 60.0)
         self.assertEqual(self.renderer.quality, 3)
 
-    def test_post_fx_toggle(self):
-        self.renderer.set_post_fx(False)
-        self.assertFalse(self.renderer.post.enabled)
-        self.renderer.set_post_fx(True)
-        self.assertTrue(self.renderer.post.enabled)
-        self.renderer.set_post_fx(None)
-        # back to preset-driven (quality 1 -> enabled by default)
-        self.assertEqual(self.renderer.post.enabled,
-                         bool(quality_settings.specs_for(1)["post_fx"]))
 
     def test_damage_triggers_flash_and_shake(self):
         self.renderer._last_hp = 100.0
         self.player.hp = 70.0
         self.renderer.render_frame(self.world, self.player,
                                    [], [], [], 1 / 60.0)
-        self.assertGreater(self.renderer.post._flash_red, 0.0)
+        self.assertGreater(self.renderer._damage_flash, 0.0)
 
     def test_weather_tick_and_lightning_flash(self):
         w = self.renderer.weather
@@ -305,7 +184,7 @@ class TestRendererGraphicsIntegration(unittest.TestCase):
         w._lightning_timer = 0.0
         ev = self.renderer.tick_weather(0.1)
         self.assertEqual(ev, "lightning")
-        self.assertGreater(self.renderer.post._flash_white, 0.0)
+        self.assertGreater(self.renderer.weather.lightning, 0.0)
 
     def test_rain_rendering_does_not_crash(self):
         self.renderer.weather.rain_amount = 1.0
@@ -327,12 +206,11 @@ class TestSettingsPersistence(unittest.TestCase):
             "shrine_reached": False})()
         settings = {"master": 0.5, "music": 0.4, "sfx": 0.7,
                     "resolution": 0, "fullscreen": False, "quality": 3,
-                    "zoom": 1.2, "post_fx": None}
+                    "zoom": 1.2}
         self.assertTrue(sm.save(player, progression, settings))
         data = sm.load()
         self.assertIsNotNone(data)
         self.assertEqual(data["settings"]["quality"], 3)
-        self.assertIsNone(data["settings"]["post_fx"])
         os.remove(sm.path)
 
 

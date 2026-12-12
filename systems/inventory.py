@@ -30,6 +30,8 @@ def apply_pickup(player: Player, pickup: Pickup, audio=None, survival=None) -> N
         survival.add_food(pickup.value)
     elif ptype == "water" and survival is not None:
         survival.add_water(pickup.value)
+    elif ptype.startswith("attachment_"):
+        player.add_attachment(ptype.split("_", 1)[1])
     elif ptype.startswith("weapon"):
         kind = ptype.split("_", 1)[1]
         if not player.has_weapon(kind):

@@ -1,1 +1,1 @@
-"""Graphics subsystems: post-processing pipeline, shaders, quality presets."""
+"""Lightweight graphics quality and rendering support."""

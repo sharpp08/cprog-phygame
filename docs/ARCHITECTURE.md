@@ -8,23 +8,31 @@
 | Procedural art and sprite frames | `engine/asset_manager.py` | One-time generation and resource lookup |
 | Bounded transformed-surface cache | `engine/resource_cache.py` | LRU reuse with a hard entry cap |
 | World drawing | `engine/renderer.py`, `graphics/render_pipeline.py` | Ordered, independently timed render passes |
-| Post-processing and screen shake | `graphics/post_processing.py` | Cinematic frame treatment |
-| Shader setup | `graphics/shader_manager.py`, `shaders/` | Optional GPU path and fallback |
+| Screen shake | `engine/screen_shake.py` | Lightweight camera feedback |
+
 | Weather simulation | `systems/weather.py` | Headless weather state and events |
-| World creation/navigation | `world/`, `systems/world_manager.py` | Map data, obstacles, collision and live world |
-| Gameplay rules | `systems/`, `entities/` | Combat, AI, survival, progression and entities |
-| Presentation UI | `ui/` | HUD, menus, inventory, radar and prompts |
+| World creation/navigation | `world/`, `systems/world_manager.py` | Map data, landmarks, obstacles, collision and live world |
+| Gameplay rules | `systems/`, `entities/` | Combat, AI, survival, progression, journal and entities |
+| Presentation UI | `ui/` | HUD, menus, inventory, journal, radar and prompts |
 
 ## Implemented foundations
 
 - Rendering is an ordered pipeline: ground, water, depth-sorted entities,
-  projectiles, particles, lighting and film grain.
+  projectiles, particles, and lighting.
 - Pass timing is opt-in and visible in the existing renderer debug overlay.
 - Renderer transformation caches and the asset zoom cache are bounded LRU
   caches, preventing unlimited growth as zoom and animation variants change.
 - Procedural asset generation remains startup-only and records per-category
   timing for tiles, lily pads, environment, characters, pickups and effects.
 - Existing renderer and asset-manager entry points remain compatible.
+- Rendering is direct Pygame only. There is no OpenGL context, ModernGL
+  executor, GLSL shader, or full-screen post-processing pass.
+- Enemy AI uses distance-based level of detail: infected beyond 38 tiles
+  accumulate elapsed time and make a decision every third frame, preserving
+  their effective speed while reducing distant pathfinding/steering work.
+- The flashlight beam uses a cached obstacle hash (blockers are registered in
+  every overlapping tile) plus cached per-tile height normals, keeping beam
+  tracing independent of total map obstacle count.
 
 ## Next safe refactor stages
 
@@ -37,7 +45,7 @@
    conversion and drawing on the main thread.
 5. Split game-loop orchestration into input, simulation, world, audio and
    presentation coordinators after dependency tests exist.
-6. Add profiling for simulation, AI, world updates, audio, UI and post-FX.
+6. Add profiling for simulation, AI, world updates, audio and UI.
 
 ## Compatibility and threading rules
 

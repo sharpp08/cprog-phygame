@@ -32,10 +32,28 @@ def _rss_mb() -> float:
     except (ImportError, AttributeError):
         try:
             import ctypes
-            class _Usage(ctypes.Structure):
-                _fields_ = [("cc_size", ctypes.c_longlong),
-                            ("cc_ism Resident", 0)]
-            # Fall back to a cheap, stable estimate on Windows.
+            from ctypes import wintypes
+
+            class _ProcessMemoryCounters(ctypes.Structure):
+                _fields_ = [
+                    ("cb", wintypes.DWORD),
+                    ("PageFaultCount", wintypes.DWORD),
+                    ("PeakWorkingSetSize", ctypes.c_size_t),
+                    ("WorkingSetSize", ctypes.c_size_t),
+                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                    ("PagefileUsage", ctypes.c_size_t),
+                    ("PeakPagefileUsage", ctypes.c_size_t),
+                ]
+
+            counters = _ProcessMemoryCounters()
+            counters.cb = ctypes.sizeof(counters)
+            handle = ctypes.windll.kernel32.GetCurrentProcess()
+            if ctypes.windll.psapi.GetProcessMemoryInfo(
+                    handle, ctypes.byref(counters), counters.cb):
+                return counters.WorkingSetSize / (1024.0 * 1024.0)
         except Exception:
             pass
         return -1.0
@@ -80,14 +98,12 @@ def run(frames: int = 240) -> dict:
     renderer = Renderer(screen, cam, assets, particles)
     result = {"asset_build_ms": t_assets * 1000.0}
 
-    for q, post in ((0, False), (1, False), (2, False),
-                    (2, True), (3, True)):
+    for q in (0, 1, 2, 3):
         renderer._apply_quality(q)
-        renderer.set_post_fx(post)
         # warm-up
         for _ in range(20):
             renderer.render_frame(world, player, enemies,
-                                  world and [], [], 1 / 60.0, tension=0.3)
+                                  [], [], 1 / 60.0, tension=0.3)
         particles.update(1 / 60.0, world)
         samples = []
         for _ in range(frames):
@@ -101,7 +117,7 @@ def run(frames: int = 240) -> dict:
         p95 = samples[int(len(samples) * 0.95)] * 1000.0
         p1 = samples[0] * 1000.0
         fps = 1000.0 / avg
-        result[(q, "post" if post else "no-post")] = {
+        result[(q, "direct")] = {
             "avg_ms": avg, "p95_ms": p95, "p1_low_ms": p1, "fps": fps,
         }
 

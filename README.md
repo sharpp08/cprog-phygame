@@ -33,7 +33,7 @@
 | Perspective | Isometric 2.5D |
 | Language | Python |
 | Framework | Pygame-ce |
-| Rendering | Software-rendered 2D with optional shader support |
+| Rendering | Direct Pygame software rendering (no shaders or OpenGL dependency) |
 | Target platform | Windows 10/11 |
 | Game mode | Single-player endless survival |
 | Simulation target | 60 updates per second; rendering is capped separately |
@@ -50,6 +50,7 @@ The game takes place in a vast overgrown forest. Its visual identity uses a dark
 
 The environment is built from procedural and cached game assets rather than using a static screenshot as the playable background. Its landmarks and visual elements include:
 
+- **Four explorable landmark sites:** Ranger Cabin, Survey Camp, Relay Station, and Flooded Bunker. Each has a solid clearing footprint, a connecting spur trail, a unique weapon-attachment cache, and a journal entry.
 - **Ancient wooden shrine:** A small shrine with a distinctive red roof, serving as a focal point in the forest.
 - **Forest clearing:** An open, overgrown space framed by dense trees and vegetation.
 - **Sacred pond:** Green water, lily pads, reflective highlights, and a surrounding natural edge.
@@ -93,18 +94,22 @@ Current enemy and horror behaviors include:
 - **Escalating pressure:** Wave size and per-enemy health, damage, and movement speed increase progressively. The game has no maximum wave.
 - **Enemy variety:** Faster and specialist infected are introduced as the run progresses, with heavy and armored types appearing later.
 - **Noise attracts hordes:** Sustained gunfire can draw additional infected from safe spawn lanes. Crouching and careful movement remain useful.
-- **Scavenge and craft:** Collect ammunition, food, water, medical supplies, flashlight cells, grenades, and scrap. Use scrap to craft medkits; supply drops replenish the forest during long runs.
-- **Random survival events:** Distress signals can draw infected, strange lights can signal a Stalker, and abandoned survivor caches can replenish supplies.
-- **Run records:** The game tracks wave, kills, score, and survival time, and saves personal bests between runs.
-- **Death ends the run:** There is no campaign objective, clue hunt, final boss, victory screen, or final wave.
+- **Scavenge and craft:** Collect ammunition, food, water, medical supplies, flashlight cells, grenades, and scrap. Use scrap to craft medkits (**C**), reserve ammunition (**N**), or a grenade; supply drops replenish the forest during long runs.
+- **Random survival events:** Distress signals can draw infected, strange lights can signal a Stalker, supply drops scatter caches, and a hunting pack can pick up the survivor's scent.
+- **Field weapon upgrades:** Four landmark caches hold one unique attachment each — scope, suppressor, extended magazine, and reinforced spring. Install them from the inventory onto the equipped weapon.
+- **Survivor levels:** Kills award XP. Each level grants a permanent perk (Vitality, Marksman, Fleet Footed, or Field Medic) that persists in the save.
+- **Run records:** The game tracks wave, kills, score, survival time, level, and perks, and saves personal bests between runs.
+- **Death ends the run:** There is no campaign objective, final boss, victory screen, or final wave.
 
 ### Exploration and progression
 
-- Search the forest for pickups and supplies.
-- Collect scrap from defeated enemies.
-- Craft and use medical supplies.
+- **Four explorable landmark sites:** Ranger Cabin, Survey Camp, Relay Station, and Flooded Bunker. Each occupies a solid clearing, connects to the trail network, carries its own cached loot, and is rendered with procedural art.
+- **Survivor journal:** Walking within a few tiles of a landmark records it automatically. Press **J** to browse landmark lore, the infected bestiary, field notes, and remaining sites. The journal is saved with the run.
+- **Field weapon upgrades:** Carry attachments in the pack and install them from the field inventory (**I** / **Tab**) onto the equipped weapon. A suppressor also reduces the noise radius of each shot; the extended magazine enlarges capacity; the scope tightens spread; the reinforced spring shortens reloads.
+- **Survivor levels and perks:** Experience from kills raises the survivor level. Perks apply automatically and permanently for the run: Vitality (+12 max health), Marksman (+8% damage), Fleet Footed (+5% movement speed), and Field Medic (+18% medkit healing).
+- Collect scrap from defeated enemies to craft medkits, ammunition, and grenades.
 - Maintain flashlight charge and replace depleted cells.
-- Save/load support for player progress and survival resources.
+- Save/load supports player progress, survival resources, attachments, journal discoveries, level, XP, and perks.
 - Endless, progressively harder infected waves with short recovery windows between hordes.
 - Enemy archetypes enter the spawn pool as survival time and wave count increase.
 - Run statistics and persistent personal bests for highest wave, score, survival time, and total kills.
@@ -128,7 +133,13 @@ The following are the current keyboard and mouse controls.
 | **Q** | Melee attack |
 | **G** | Throw grenade |
 | **H** | Use a medkit (restores up to 40 HP) |
+| **X** | Eat a carried ration (restores hunger) |
+| **V** | Drink carried water (restores thirst) |
 | **C** | Craft a medkit (costs 3 scrap) |
+| **N** | Craft reserve ammunition for the equipped weapon (costs 4 scrap) |
+| **I / Tab** | Open the field inventory; install attachments and craft there |
+| **J** | Open the survivor journal |
+| **M** | Show or hide the field radar |
 | **Esc / P** | Pause or open the pause menu |
 | **F1** | Toggle debug display |
 | **F2** | Toggle subsystem profiler and print frame-time diagnostics |
@@ -150,10 +161,30 @@ The player can switch between available weapon slots with **1**, **2**, and **3*
 | Grenade | **G** | Throws toward the current aim direction; detonates after a short fuse and damages nearby infected |
 | Medkit | **H** | Consumes a stored medkit to restore up to 40 HP |
 | Craft medkit | **C** | Uses 3 scrap to craft and store a medkit |
+| Craft ammunition | **N** | Uses 4 scrap for reserve rounds for the equipped weapon |
+| Craft grenade | Inventory | Uses 5 scrap to assemble a grenade from the field inventory |
 | Flashlight | **F** | Illuminates the surroundings and consumes battery charge while active |
 | Spare flashlight cell | **B** | Replaces the depleted/low cell when a spare is available |
 
 Equipment counts and survival information are shown in the HUD. Pickups and saved game data preserve supported inventory and resource state.
+
+### Weapon attachments
+
+Each of the four landmark caches contains one unique attachment. Pick it up, then open the field inventory and install it on the currently equipped weapon. Only one of each attachment type can be fitted to a given weapon.
+
+| Attachment | Effect |
+|---|---|
+| Scope | Tightens bullet spread |
+| Suppressor | Reduces the gunshot noise radius and duration |
+| Extended magazine | Increases magazine capacity by 50% (once) |
+| Reinforced spring | Shortens reload time and quickens cycling |
+
+### Journal and survivor progression
+
+- The journal records landmarks, bestiary kills, and short field notes; it is read-only and pauses gameplay while open.
+- Killing infected awards XP. Level thresholds increase each level, and every level grants one permanent run perk.
+- Perks modify the player automatically: **Vitality** adds 12 maximum health, **Marksman** raises weapon damage by 8%, **Fleet Footed** raises movement speed by 5%, and **Field Medic** increases medkit healing by 18% per stack.
+- Journal discoveries, level, XP, and perk counts are stored in the save file.
 
 ### Survival mechanics
 
@@ -161,7 +192,8 @@ Equipment counts and survival information are shown in the HUD. Pickups and save
 - **Stamina:** Sprinting consumes stamina. Resting allows it to recover; sprinting is restricted when exhausted.
 - **Stealth:** Crouching slows movement, reduces footstep noise, and makes the player harder for infected to detect.
 - **Flashlight battery:** The flashlight drains while active. Turning it off conserves charge; spare cells can be collected and installed.
-- **Scrap and crafting:** Scrap collected from defeated enemies can be spent to craft a medkit.
+- **Scrap and crafting:** Scrap collected from defeated enemies can be spent on medkits, reserve ammunition, or grenades.
+- **Noise signature:** Gunfire emits a real noise event; a suppressor shrinks both its radius and duration, so stealth builds are meaningfully quieter.
 
 ## Character Animations
 
@@ -203,7 +235,6 @@ The settings interface is organized into **Sound & Camera** and **Display & Grap
 | Resolution | Cycles through supported display resolutions |
 | Fullscreen | Toggles fullscreen mode |
 | Graphics quality | Selects Low, Medium, High, Ultra, or Auto (adaptive) |
-| Post processing | Auto / On / Off |
 
 Settings are saved separately from the game save in `saves/settings.json` and loaded on startup. Audio and camera changes apply as they are adjusted; display and graphics changes are applied through the settings workflow.
 
@@ -214,12 +245,12 @@ The renderer combines cached procedural assets with atmospheric effects designed
 - Layered forest silhouettes and detailed environmental objects.
 - Isometric terrain, depth sorting, and camera-aware visibility.
 - Nighttime color grading, ambient darkness, and a directional flashlight.
-- Fog and ground mist, fireflies, film grain, vignette, and restrained post-processing.
+- Cached fog and ground mist, fireflies, rain, lightning, and lightweight Pygame overlays.
 - Animated water ripples, waterfall mist, leaves, dust, embers, and foliage movement.
 - Dynamic weather including mist, rain, wind gusts, lightning, and synthesized thunder.
 - Camera shake and visual/audio tension effects during horror events.
 - Quality presets that scale visual effects for different hardware.
-- Optional shader support with a software/NumPy fallback.
+- Direct software rendering without GLSL, OpenGL, ModernGL, or full-screen post-processing.
 
 The HUD is rendered after the cinematic scene effects so that gameplay information remains readable.
 
@@ -232,7 +263,6 @@ The HUD is rendered after the cinematic scene effects so that gameplay informati
 | Python 3.12 | Primary language used for development |
 | Pygame-ce | Window, input, rendering, and audio |
 | NumPy | Numerical and image-processing operations |
-| ModernGL | Optional shader validation/acceleration support |
 | Git / GitHub | Version control and source hosting |
 
 ### Main directories
@@ -246,7 +276,7 @@ cprog-phygame/
 ├── systems/                # Combat, AI, inventory, survival, progression, saves
 ├── world/                  # Map, terrain, environment, obstacles
 ├── ui/                     # Menus, HUD, settings, loading screen
-├── graphics/               # Shader and post-processing support
+├── graphics/               # Lightweight quality and render support
 ├── assets/                 # Sprites, references, audio, and other assets
 ├── tests/                  # Automated tests
 └── .github/workflows/      # CI workflows
@@ -290,8 +320,10 @@ python -m venv .venv
 
 ```bash
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+pip install -e .
 ```
+
+The authoritative dependency list is `pyproject.toml` (Python 3.12, pygame-ce 2.5.8, NumPy 2.5.4). There is no `requirements.txt`.
 
 ### 4. Launch the game
 
@@ -306,8 +338,10 @@ If PowerShell blocks virtual-environment activation, use the appropriate executi
 Run the automated test suite from the repository root:
 
 ```bash
-python -m unittest discover -v
+python -m pytest -q
 ```
+
+`python -m unittest discover -v` also works for the `unittest`-based modules. The suite runs headlessly; set `SDL_VIDEODRIVER=dummy` and `SDL_AUDIODRIVER=dummy` if your environment needs it.
 
 Compile-check the Python source files:
 
@@ -315,22 +349,16 @@ Compile-check the Python source files:
 python -m compileall -q .
 ```
 
-Compare the optional GPU post-processing path against the CPU/NumPy fallback
-on the target machine with:
+Use **F1** to inspect the live renderer counters and **F2** to print subsystem timings, frame-time percentiles, estimated 1%-low FPS, and process memory (where available). The game prebuilds Python bytecode and procedural assets during startup; no graphics context or shader compilation is performed.
 
-```powershell
-python tools/benchmark_graphics.py
+Two headless diagnostics are available:
+
+```bash
+python tools_smoke_test.py
+python -m tools.bench_frametimes
 ```
 
-This reports average, median, and 95th-percentile post-processing time for
-Medium, High, and Ultra. It measures the post-processing stage rather than
-claiming a full-game FPS result; GPU readback overhead can make the CPU path
-faster on some integrated graphics systems.
-
-The game also prepares changed Python bytecode during its startup loading screen,
-validates/compiles available GLSL shaders before the menu, and prebuilds the
-procedural asset groups. These steps are non-fatal: if a graphics context or
-shader is unavailable, the game uses its CPU/NumPy fallback.
+`tools_smoke_test.py` drives the real `Game` through menu, gameplay, journal, crafting, settings, and save. `tools/bench_frametimes.py` reports average/p95 frame times at each quality preset. Recent profiling found flashlight beam tracing dominated frame cost; the spatial hash now registers blockers in every overlapped cell, rays walk cells with a DDA traversal instead of fixed-distance point samples, and per-tile normals are cached. That cut the measured high-quality headless frame cost from about 68 ms to about 19 ms at 1280 × 720. Frame rate still depends on hardware: verify on the target machine rather than treating headless numbers as a guarantee.
 
 **Automatic graphics quality** is enabled by default. It lowers the active
 quality only after sustained frame-work pressure and restores it gradually

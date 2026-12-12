@@ -96,6 +96,63 @@ def generate_map(seed: int = 1234) -> Dict:
     for i, (a, b, width) in enumerate(routes):
         carve_path(a, b, width, seed * 0.013 + i * 0.91)
 
+    # ------------------------------------------------------------------
+    # Explorable landmark sites: a ranger cabin, a survey camp, a flooded
+    # bunker and a research relay. Each sits in an authored clearing, owns a
+    # small solid footprint, a connecting spur trail, cached loot and a
+    # discoverable journal entry.
+    # ------------------------------------------------------------------
+    landmark_defs = (
+        {
+            "id": "ranger_cabin", "kind": "cabin", "name": "Ranger Cabin",
+            "x": 17, "y": 17, "connect": (18, 20),
+            "lore": "A ranger's cabin, abandoned mid-shift. The logbook ends "
+                    "with a single line: 'the trees are listening'.",
+        },
+        {
+            "id": "survey_camp", "kind": "tent", "name": "Survey Camp",
+            "x": 20, "y": 75, "connect": (22, 78),
+            "lore": "Canvas tents and survey stakes. The team mapped the "
+                    "forest until every reading began pointing inward.",
+        },
+        {
+            "id": "relay_station", "kind": "relay", "name": "Relay Station",
+            "x": 83, "y": 20, "connect": (78, 17),
+            "lore": "A dead research relay. Its dish still turns at night, "
+                    "tracking something that never appears on the map.",
+        },
+        {
+            "id": "military_bunker", "kind": "bunker", "name": "Flooded Bunker",
+            "x": 75, "y": 80, "connect": (78, 69),
+            "lore": "A concrete bunker sealed from the inside. Something "
+                    "scratched the same six words into the hatch, over and over.",
+        },
+    )
+    landmark_records = []
+    for lm in landmark_defs:
+        lx, ly = lm["x"], lm["y"]
+        # Clear a workable pad first. The spur is carved before the footprint
+        # is stamped so a wide path brush can never reopen the structure.
+        clear_area(lx + 1, ly + 1, 3.4, 2.9)
+        cx, cy = lm["connect"]
+        carve_path((max(0, lx - 1), ly + 1), (cx, cy), 1,
+                   seed * 0.017 + lx * 0.31 + ly * 0.17)
+        for oy in range(2):
+            for ox in range(2):
+                tx, ty = lx + ox, ly + oy
+                if in_bounds(tx, ty):
+                    tiles[ty][tx] = config.T_DIRT
+                    blocks[ty][tx] = config.BLOCK_SOLID
+                    reserved.add((tx, ty))
+                    path_mask.discard((tx, ty))
+        obstacles.append(dict(x=lx + 1.0, y=ly + 1.0, kind=lm["kind"],
+                              variant=0, z=0.0, solid=True, scale=1.0))
+        landmark_records.append({
+            "id": lm["id"], "kind": lm["kind"], "name": lm["name"],
+            "x": float(lx + 1.0), "y": float(ly + 1.0),
+            "lore": lm["lore"],
+        })
+
     pcx, pcy = sx + 11, sy + 7
     prx, pry = 5.8, 4.2
     for y in range(H):
@@ -244,18 +301,45 @@ def generate_map(seed: int = 1234) -> Dict:
     put_supply_near(ruin, "water")
     put_supply_near((18, 20), "food")
     put_supply_near((78, 17), "water")
+    # Landmark caches: each site rewards its own weapon upgrade and supplies.
+    landmark_loot = {
+        "ranger_cabin": ("attachment_scope", "medkit", "ammo_pistol", "food"),
+        "survey_camp": ("attachment_reinforced_spring", "food", "water",
+                        "ammo_shotgun"),
+        "relay_station": ("attachment_suppressor", "battery", "ammo_rifle",
+                          "medkit"),
+        "military_bunker": ("attachment_extended_mag", "ammo_rifle",
+                            "grenade", "medkit"),
+    }
+    for record in landmark_records:
+        anchor = (int(record["x"]), int(record["y"]))
+        for ptype in landmark_loot.get(record["id"], ()):
+            put_supply_near(anchor, ptype)
     for y in range(H - 6, H - 2):
         put_loot(start[0], y, "ammo_pistol")
 
     spawn_points = [(3, 3), (W // 2, 3), (W - 4, 4), (W - 4, H // 2),
                     (W - 4, H - 4), (W // 2, H - 4), (3, H - 4), (3, H // 2),
                     (18, 20), (78, 17), (80, 77)]
+    # Landmark approach lanes give wave spawns more varied, reachable routes.
+    for record in landmark_records:
+        for ox, oy in ((-2, 2), (2, 2), (-2, -1)):
+            px = int(record["x"]) + ox
+            py = int(record["y"]) + oy
+            if in_bounds(px, py) and blocks[py][px] == config.BLOCK_NONE:
+                spawn_points.append((px, py))
+                break
     lights = [(float(sx), float(sy), config.LIGHT_RADIUS_SHRINE, 1.0),
               (float(wx), float(wy), 5.0, 0.7)]
+    for record in landmark_records:
+        radius = 7.5 if record["kind"] == "relay" else 6.0
+        strength = 0.85 if record["kind"] in ("cabin", "tent") else 0.6
+        lights.append((record["x"], record["y"], radius, strength))
     return {
         "W": W, "H": H, "tiles": tiles, "blocks": blocks, "grass_var": grass_var,
         "elevation": _height_field(W, H, seed), "tree_radii": tree_radii,
         "obstacles": obstacles, "water_tiles": water_tiles, "lily_tiles": lily_tiles,
         "bridge": bridge, "shrine": (sx, sy), "waterfall": (wx, wy), "ruin": ruin,
         "start": start, "spawn_points": spawn_points, "loot": loot, "lights": lights,
+        "landmarks": landmark_records,
     }

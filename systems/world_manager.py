@@ -77,6 +77,20 @@ class WorldManager:
         return float(self.world.start[0]), float(self.world.start[1])
 
 
+    def spawn_cache(self, x: float, y: float, ptype: str | None = None):
+        """Place a survival pickup at a chosen world position.
+
+        Used by the dynamic event director for supply drops so it can reuse
+        the same height-aware pickup construction as the passive respawner.
+        """
+        choices = ("ammo_pistol", "ammo_shotgun", "ammo_rifle", "food",
+                   "water", "battery", "medkit", "grenade")
+        pickup = Pickup(float(x), float(y), ptype or random.choice(choices))
+        pickup.z = (self.world.height_at(pickup.x, pickup.y)
+                    * config.TERRAIN_HEIGHT_SCALE)
+        self.pickups.append(pickup)
+        return pickup
+
     def update_supply_respawn(self, dt: float, player) -> bool:
         """Replenish scattered survival supplies during long endless runs."""
         import math
@@ -110,9 +124,7 @@ class WorldManager:
             self._supply_respawn_timer = 20.0
             return False
 
-        pickup = Pickup(position[0], position[1], random.choice(choices))
-        pickup.z = self.world.height_at(pickup.x, pickup.y) * config.TERRAIN_HEIGHT_SCALE
-        self.pickups.append(pickup)
+        self.spawn_cache(position[0], position[1], random.choice(choices))
         self._supply_respawn_timer = random.uniform(70.0, 105.0)
         return True
 

@@ -8,6 +8,20 @@ import pygame
 from ui.widgets import FontSet, text
 from ui.radar import Radar
 
+# Bar plates are identical every frame, so cache them by size instead of
+# allocating a new translucent surface per bar (3+ allocations per frame).
+_BAR_BACKGROUNDS = {}
+
+
+def _bar_background(w: int, h: int) -> pygame.Surface:
+    key = (int(w), int(h))
+    surface = _BAR_BACKGROUNDS.get(key)
+    if surface is None:
+        surface = pygame.Surface((w, h), pygame.SRCALPHA)
+        surface.fill((12, 10, 8, 150))
+        _BAR_BACKGROUNDS[key] = surface
+    return surface
+
 
 class HUD:
     """Survival-horror HUD: animated bars, subtle warning pulses.
@@ -27,14 +41,15 @@ class HUD:
         self._st_r = 1.0
         self._bat_r = 1.0
         self._beat = 0.0
-        self._bar_bg = pygame.Surface((220, 22), pygame.SRCALPHA)
-        self._bar_bg.fill((12, 10, 8, 150))
+        # Cached bar backgrounds: one surface per distinct (w, h) instead of
+        # allocating a fresh surface for every bar on every frame.
+        self._bar_bg_cache = {}
         # Reusable panel / vignette surfaces (allocated once, no per-frame
         # allocation) keep the HUD allocation-free during combat.
         self._objective_panel = pygame.Surface(
             (min(520, int(self.W * 0.48)), 42), pygame.SRCALPHA)
         self._objective_panel.fill((7, 13, 12, 174))
-        self._stats_panel = pygame.Surface((190, 110), pygame.SRCALPHA)
+        self._stats_panel = pygame.Surface((222, 136), pygame.SRCALPHA)
         self._stats_panel.fill((7, 13, 12, 150))
         self._weapon_panel = pygame.Surface((310, 56), pygame.SRCALPHA)
         self._weapon_panel.fill((8, 15, 14, 205))
@@ -64,9 +79,7 @@ class HUD:
     @staticmethod
     def _bar(screen, x, y, w, h, ratio, color, label, fonts, flash=False):
         ratio = max(0.0, min(1.0, ratio))
-        self_bg = pygame.Surface((w + 8, h + 8), pygame.SRCALPHA)
-        self_bg.fill((12, 10, 8, 150))
-        screen.blit(self_bg, (x - 4, y - 4))
+        screen.blit(_bar_background(w + 8, h + 8), (x - 4, y - 4))
         pygame.draw.rect(screen, (40, 36, 30), (x, y, w, h),
                          border_radius=4)
         pw = int(w * ratio)
@@ -84,7 +97,8 @@ class HUD:
 
     # ------------------------------------------------------------------
     def draw(self, screen, player, progression, survival=None,
-             dt: float = 0.016, horror=None, world=None, zombies=()) -> None:
+             dt: float = 0.016, horror=None, world=None, zombies=(),
+             journal=None) -> None:
         f = self.fonts
         dt = max(0.001, min(0.1, float(dt)))
         ratio = max(0.0, player.hp / max(1.0, player.max_hp))
@@ -158,7 +172,7 @@ class HUD:
                  24, 166, 14, (175, 185, 135), "left")
             text(screen, f, f"HUNGER {survival.hunger_percent}% [X] EAT ({survival.food})  |  THIRST {survival.thirst_percent}% [V] DRINK ({survival.water})",
                  24, 188, 13, (190, 165, 125) if min(survival.hunger, survival.thirst) < 25 else (155, 165, 140), "left")
-            text(screen, f, "[Q] MELEE  |  [CTRL] CROUCH / REDUCE NOISE",
+            text(screen, f, "[Q] MELEE  |  [N] CRAFT AMMO  |  [J] JOURNAL",
                  24, 208, 14, (145, 155, 135), "left")
 
         # Endless survival status sits in a restrained translucent field plate.
@@ -170,7 +184,8 @@ class HUD:
 
         # score / wave / time (top-right)
         rx = self.W - 24
-        screen.blit(self._stats_panel, (self.W - 202, 8))
+        panel_left = self.W - 234
+        screen.blit(self._stats_panel, (panel_left, 8))
         text(screen, f, f"WAVE {progression.wave}", rx, 28, 20,
              (240, 210, 120), "right", True)
         text(screen, f, f"KILLS {progression.kills}  |  SCORE {progression.score}",
@@ -178,14 +193,27 @@ class HUD:
         elapsed = int(progression.time)
         text(screen, f, f"SURVIVED {elapsed // 3600:02d}:{(elapsed // 60) % 60:02d}:{elapsed % 60:02d}",
              rx, 74, 13, (165, 180, 155), "right")
+        level = int(getattr(progression, "level", 1))
+        xp_ratio = float(getattr(progression, "xp_ratio", 0.0))
+        text(screen, f, f"LVL {level}  |  {int(getattr(progression, 'xp', 0))}/"
+             f"{int(getattr(progression, 'xp_to_next', 30))} XP",
+             rx, 94, 13, (205, 190, 140), "right", True)
+        bar_w = 150
+        bar_x = self.W - 24 - bar_w
+        pygame.draw.rect(screen, (43, 40, 33), (bar_x, 102, bar_w, 5),
+                         border_radius=2)
+        filled = int(bar_w * max(0.0, min(1.0, xp_ratio)))
+        if filled:
+            pygame.draw.rect(screen, (196, 166, 96),
+                             (bar_x, 102, filled, 5), border_radius=2)
         if horror is not None:
             threat_colors = {"quiet": (125, 145, 125),
                              "uneasy": (190, 175, 110),
                              "danger": (220, 130, 75),
                              "critical": (225, 75, 65)}
-            level = getattr(horror, "level", "quiet")
-            text(screen, f, f"THREAT  {level.upper()}", rx, 98, 14,
-                 threat_colors.get(level, (180, 170, 150)), "right", True)
+            level_name = getattr(horror, "level", "quiet")
+            text(screen, f, f"THREAT  {level_name.upper()}", rx, 122, 13,
+                 threat_colors.get(level_name, (180, 170, 150)), "right", True)
 
         # temporary message
         if progression.message_timer > 0:
@@ -195,7 +223,7 @@ class HUD:
 
         # Real-time world radar; the static terrain layer is cached by Radar.
         if self.radar_enabled and world is not None:
-            self.radar.draw(screen, world, player, zombies)
+            self.radar.draw(screen, world, player, zombies, journal=journal)
 
         # damage vignette
         if self.dmg_vignette > 0:

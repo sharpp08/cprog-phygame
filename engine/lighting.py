@@ -1,7 +1,7 @@
 """Atmospheric lighting: ambient darkness, radial light sources, color grade.
 
-The technique is cheap and GPU-friendly: we build a full-screen dark overlay
-each frame, then punch soft holes around light sources with precomputed radial
+The technique is cheap and CPU-only: we build a full-screen dark overlay each
+frame, then punch soft holes around light sources with precomputed radial
 gradients (cached).  Directional sun shadows are baked into the sprite art and
 contact shadows drawn by the renderer, so this module only handles the
 ambient "glow in the dark" mood.

@@ -29,10 +29,12 @@ class CombatSystem:
         # spawn pellets from just in front of the player
         ox = player.x + aim_dir[0] * 0.6
         oy = player.y + aim_dir[1] * 0.6
+        damage = params["damage"] * max(
+            0.25, float(getattr(player, "damage_multiplier", 1.0)))
         for _ in range(params["pellets"]):
             b = Bullet(
                 ox, oy, aim_dir,
-                params["speed"], params["damage"], params["range"],
+                params["speed"], damage, params["range"],
                 w.spec["color"], pellets=params["pellets"],
                 spread=params["spread"], z=player.z + 0.35)
             self.bullets.append(b)
@@ -48,12 +50,13 @@ class CombatSystem:
         return True
 
     # ------------------------------------------------------------------
-    def request_melee(self, player) -> None:
+    def request_melee(self, player) -> bool:
         if self._melee_cooldown > 0.0:
-            return
+            return False
         self._melee_origin = (player.x, player.y)
         self._melee_aim = player.aim
         self._melee_requested = True
+        return True
 
     def throw_grenade(self, player, aim_dir) -> bool:
         if len(self.grenades) >= 4:

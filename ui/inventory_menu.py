@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import pygame
 
+import config
 from ui.widgets import FontSet, text
 
 
@@ -20,12 +21,30 @@ class InventoryMenu:
     def _items(self, player, survival):
         items = []
         for index, weapon in enumerate(player.weapons):
+            fitted = ", ".join(
+                config.ATTACHMENT_TYPES[a]["short"]
+                for a in config.ATTACHMENT_ORDER
+                if a in weapon.attachments) or "NONE"
             items.append({
                 "kind": "weapon", "index": index,
                 "name": weapon.name.upper(),
                 "count": f"{weapon.mag} / {weapon.reserve} AMMO",
-                "detail": f"{weapon.name}  |  {weapon.fire_mode.upper()}  |  MAGAZINE {weapon.mag}/{weapon.mag_size}",
+                "detail": f"{weapon.name}  |  {weapon.fire_mode.upper()}  |  MAGAZINE {weapon.mag}/{weapon.mag_size}  |  FITTED: {fitted}",
                 "action": "EQUIP" if index != player.current else "EQUIPPED",
+            })
+        # Carried, uninstalled field upgrades. Each installs onto the
+        # currently equipped weapon and is consumed.
+        for attachment in config.ATTACHMENT_ORDER:
+            amount = int(player.attachment_inventory.get(attachment, 0))
+            if amount <= 0:
+                continue
+            spec = config.ATTACHMENT_TYPES[attachment]
+            items.append({
+                "kind": "attachment", "attachment": attachment,
+                "name": spec["name"].upper(),
+                "count": f"x {amount}",
+                "detail": spec["detail"] + " Install on the equipped weapon.",
+                "action": "INSTALL",
             })
         if survival is not None:
             supplies = [
@@ -42,6 +61,18 @@ class InventoryMenu:
                 "count": f"{int(survival.flashlight_battery)}%  |  {'ON' if survival.flashlight_on else 'OFF'}",
                 "detail": "A dwindling light source. Press F to toggle it.",
                 "action": "STATUS",
+            })
+            items.append({
+                "kind": "craft_ammo", "name": "CRAFT AMMUNITION",
+                "count": f"4 SCRAP",
+                "detail": "Press loose casings into reserve rounds for the equipped weapon. Costs 4 scrap.",
+                "action": "CRAFT",
+            })
+            items.append({
+                "kind": "craft_grenade", "name": "ASSEMBLE GRENADE",
+                "count": f"5 SCRAP",
+                "detail": "Build a crude fragmentation charge from scrap. Costs 5 scrap.",
+                "action": "CRAFT",
             })
         return items
 
@@ -64,6 +95,25 @@ class InventoryMenu:
                 audio.play("battery_swap")
             else:
                 self.message = "NO SPARE CELL OR BATTERY IS ALREADY FULL"
+        elif kind == "attachment":
+            if player.install_attachment(item["attachment"]):
+                spec = config.ATTACHMENT_TYPES[item["attachment"]]
+                self.message = f"{spec['name'].upper()} INSTALLED ON {player.weapon.name.upper()}"
+                audio.play("attachment_install")
+            else:
+                self.message = "ALREADY FITTED TO THIS WEAPON OR NONE CARRIED"
+        elif kind == "craft_ammo" and survival is not None:
+            if survival.craft_ammo(player.weapon):
+                self.message = f"AMMUNITION CRAFTED  |  +{max(2, int(round(player.weapon.mag_size * 0.5)))} RESERVE"
+                audio.play("reload")
+            else:
+                self.message = "NEED 4 SCRAP AND RESERVE SPACE"
+        elif kind == "craft_grenade" and survival is not None:
+            if survival.craft_grenade():
+                self.message = "GRENADE ASSEMBLED  |  PRESS G TO THROW"
+                audio.play("attachment_install")
+            else:
+                self.message = "NEED 5 SCRAP AND A FREE GRENADE SLOT"
         elif kind == "grenade":
             self.message = "PRESS G DURING GAMEPLAY TO THROW A GRENADE"
         else:

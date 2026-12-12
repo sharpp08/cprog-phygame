@@ -1,23 +1,44 @@
 # Exploration upgrade
 
-The exploration layer adds four interactable locations anchored to the generated
-forest's existing landmarks:
+The exploration layer adds four optional landmark sites to the seeded 96 × 96
+forest. They are places to find, not story objectives: the run remains endless
+survival, and death is still the only ending.
 
-- Abandoned survivor camp: grants the underground bunker access key.
-- Abandoned cabin: contains a medical cache.
-- Underground bunker: locked until the camp key is found; grants grenades,
-  scrap and a flashlight cell.
-- Ritual site: provides environmental story text and a small scrap reward.
+| Site | Kind | Unique cache |
+|---|---|---|
+| Ranger Cabin | `cabin` | Scope attachment |
+| Survey Camp | `tent` | Reinforced spring attachment |
+| Relay Station | `relay` | Suppressor attachment |
+| Flooded Bunker | `bunker` | Extended magazine attachment |
 
-Press **E** near a site. If no site is in range, the existing clue interaction
-continues to work. Sites are shown on the field radar when discovered or when
-the survivor is within 12 world tiles. They are not rendered as new 3D buildings;
-the current implementation uses world-position interactions and radar markers
-so it does not disturb the existing art, collision, or navigation systems.
+Each site:
 
-The exploration director also schedules occasional distress signals, distant
-lights, footprints and other forest events. The event timer is deliberately
-slow and has a cooldown to avoid stacking scares during combat.
+- Sits in an authored clearing with a small solid 2 × 2 footprint.
+- Connects to the trail network with a carved spur, verified reachable from the
+  starting camp for the seeded world.
+- Carries a unique attachment plus a few themed supplies.
+- Has a journal record with lore and a radar marker.
 
-Discovered sites, keys and event count are included in save data. Existing
-version-1 saves remain valid because the exploration block is optional.
+## Discovery
+
+Walk within `Journal.DISCOVERY_RADIUS` (3.4 tiles) of a site and it is recorded
+automatically. Discovery plays a chime and shows a short notification. The
+journal scan runs on a 0.28 s interval so it costs almost nothing per frame.
+
+Press **J** to open the survivor journal. The overlay lists every landmark
+(discovered sites show their name and lore; unknown sites are marked
+`UNCHARTED SITE`), the infected bestiary, and recent field notes. It pauses the
+world while open and is read-only.
+
+## Persistence
+
+`journal.to_dict()` stores discovered IDs, bestiary kill counts, and notes. The
+save manager writes it alongside player, survival, and progression data.
+`Journal.from_dict()` rejects malformed entries and keeps older saves without a
+journal block valid.
+
+## Relationship to the old exploration director
+
+The earlier key/bunker interaction and clue-hunt code has been removed. The
+current event director schedules only ambient survival events (distress, lights,
+caches, supply drops, and hunting packs) and never advances a story objective.
