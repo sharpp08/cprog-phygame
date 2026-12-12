@@ -84,6 +84,17 @@ T_ROCK = 6         # water edge / rock ledge
 # seam-free isometric surface by the environment renderer.
 WATER_COLOR = (52, 120, 132)
 WATER_EDGE_COLOR = (44, 96, 110)
+WATER_RAIN_RIPPLE = (176, 212, 228)
+WATER_LIGHTNING_SHEEN = (210, 234, 252)
+
+# Thunderstorm event. The storm is guaranteed while the player is near the
+# pond, then eases away naturally as they leave (existing weather continues
+# everywhere else). Distances are in tile units.
+STORM_POND_RADIUS = 9.0       # extra tiles around the pond that hold the storm
+STORM_FLASH_MIN_GAP = 4.5     # seconds between lightning strikes (min)
+STORM_FLASH_MAX_GAP = 11.0    # seconds between lightning strikes (max)
+STORM_THUNDER_TILE_DELAY = 0.032  # stylised sound travel per tile
+STORM_THUNDER_MAX_DELAY = 2.8     # clamp so thunder never feels disconnected
 
 # Obstacle classes (grid collision)
 BLOCK_NONE = 0

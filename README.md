@@ -248,6 +248,7 @@ The renderer combines cached procedural assets with atmospheric effects designed
 - Cached fog and ground mist, fireflies, rain, lightning, and lightweight Pygame overlays.
 - Animated water ripples, waterfall mist, leaves, dust, embers, and foliage movement.
 - Dynamic weather including mist, rain, wind gusts, lightning, and synthesized thunder.
+- A pond thunderstorm that layers heavier, varied rain, gusting foliage, rain-impact rings and lightning sheen on the water, distance-delayed near/far thunder, and clap-synchronised camera shake over the existing weather cycle.
 - Camera shake and visual/audio tension effects during horror events.
 - Quality presets that scale visual effects for different hardware.
 - Direct software rendering without GLSL, OpenGL, ModernGL, or full-screen post-processing.

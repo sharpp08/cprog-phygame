@@ -316,25 +316,43 @@ class Renderer:
         self.particles.draw(self.screen, self.cam, self.quality)
 
     # ------------------------------------------------------------------
-    def tick_weather(self, dt: float, world=None) -> Optional[str]:
+    def tick_weather(self, dt: float, world=None, player=None,
+                     near_pond: bool = False) -> Optional[str]:
         """Advance the weather clock, shake decay and ambient particles.
 
         Returns a weather event name ("lightning") when it fired this
         frame so the caller can hook sounds; the visual reactions
-        (flash, shake) are applied here automatically.
+        (flash, shake) are applied here automatically.  Thunder shake is
+        applied when the delayed clap actually arrives, not on the flash.
         """
         self.shake.update(dt)
-        ev = self.weather.update(dt)
-        self.particles.set_wind(self.weather.wind * self.weather.wind_dir)
+        if player is not None:
+            self.weather.set_listener(player.x, player.y)
+        ev = self.weather.update(dt, near_pond=near_pond)
+        self.particles.set_wind(self.weather.wind_effect
+                                * self.weather.wind_dir)
         if ev == "lightning":
-            # Pick a real location in the forest map. The bolt is world-anchored
-            # and may remain off-screen while its atmospheric flash is visible.
-            if world is not None:
-                self._lightning_strike = (
-                    random.uniform(2.0, max(2.1, world.W - 2.0)),
-                    random.uniform(2.0, max(2.1, world.H - 2.0)))
-            self.shake.add(7.0, 0.72)
+            self._place_lightning_strike(world)
+        thunder = self.weather.consume_thunder()
+        if thunder is not None:
+            # Closer/heavier claps shake a little more, but never enough to
+            # disturb aiming: this only offsets the presented frame.
+            self.shake.add(1.2 + 5.8 * thunder.power,
+                           0.32 + 0.45 * thunder.power)
         return ev
+
+    # ------------------------------------------------------------------
+    def _place_lightning_strike(self, world) -> None:
+        """Anchor the visible bolt at the strike distance chosen by weather."""
+        wx, wy = self.weather.listener
+        angle = self.weather.last_strike_angle
+        distance = self.weather.last_strike_distance
+        sx = wx + math.cos(angle) * distance
+        sy = wy + math.sin(angle) * distance
+        if world is not None:
+            sx = max(2.0, min(world.W - 2.0, sx))
+            sy = max(2.0, min(world.H - 2.0, sy))
+        self._lightning_strike = (sx, sy)
 
     # ------------------------------------------------------------------
     def set_battery(self, battery: float) -> None:
@@ -344,7 +362,13 @@ class Renderer:
 
     # ------------------------------------------------------------------
     def _draw_rain(self, dt: float, world=None) -> None:
-        """Render rain as world-anchored 3D drops that fall onto real terrain."""
+        """Render rain as world-anchored 3D drops that fall onto real terrain.
+
+        Drops carry their own speed, thickness, length and slant so the storm
+        reads as varied sheets instead of one repeating streak.  Drops that
+        land in the pond raise a bright expanding ring; land falls keep the
+        original dust ring.
+        """
         w = self.weather
         layer = self._rain_layer
         layer.fill((0, 0, 0, 0))
@@ -354,7 +378,7 @@ class Renderer:
             return
 
         scale = quality_settings.particle_scale(self.quality)
-        target = int((260 + 420 * w.rain_amount) * scale)
+        target = int((260 + 460 * w.rain_amount) * scale)
         minx, miny, maxx, maxy = self._cull_bounds()
         minx, miny = max(0, minx - 3), max(0, miny - 3)
         maxx, maxy = min(world.W, maxx + 3), min(world.H, maxy + 3)
@@ -366,29 +390,47 @@ class Renderer:
             self._rain.append([
                 random.uniform(minx, max(minx + 0.01, maxx)),
                 random.uniform(miny, max(miny + 0.01, maxy)),
-                random.uniform(2.5, 7.5),
-                random.uniform(0.65, 1.45),
-                random.uniform(0.45, 1.0)])
+                random.uniform(2.5, 7.5),             # height
+                random.uniform(0.65, 1.45),           # fall speed
+                random.uniform(0.35, 1.0),            # depth / nearness
+                random.uniform(0.72, 1.55),           # streak length
+                random.choice((1, 1, 1, 2)),          # thickness
+                random.uniform(-0.17, 0.17),          # per-drop slant
+            ])
         if len(self._rain) > target:
             del self._rain[target:]
 
-        wind = w.wind * w.wind_dir
+        wind = w.wind_effect * w.wind_dir
+        water_z = None
+        max_splashes = int((70 + 100 * w.rain_amount) * scale)
         alive_drops = []
         for drop in self._rain:
-            wx, wy, z, speed, depth = drop
-            speed *= (0.9 + 0.45 * w.rain_amount)
-            wx += wind * (0.8 + depth * 1.8) * dt
-            wy += wind * 0.22 * dt
+            wx, wy, z, speed, depth, length, thick, jitter = drop
+            speed *= (0.9 + 0.5 * w.rain_amount)
+            # Gusts push near drops harder; each drop adds its own slant.
+            wx += (wind * (0.8 + depth * 2.0) + jitter) * dt
+            wy += (wind * 0.22 + jitter * 0.35) * dt
             old_z = z
             z -= speed * (2.8 + depth * 1.8) * dt
 
             if z <= 0.0:
                 tx, ty = int(wx), int(wy)
-                if 0 <= tx < world.W and 0 <= ty < world.H:
-                    if world.tiles[ty][tx] != config.T_WATER:
+                if (0 <= tx < world.W and 0 <= ty < world.H
+                        and len(self._splashes) < max_splashes):
+                    kind = world.tiles[ty][tx]
+                    if kind in (config.T_WATER, config.T_LILY,
+                                config.T_BRIDGE):
+                        if water_z is None:
+                            water_z = self.env_renderer._water_surface_z(world)
+                        self._splashes.append([
+                            wx, wy, random.uniform(0.20, 0.42), 0.40,
+                            random.uniform(0.10, 0.20), water_z, 1])
+                    else:
+                        ground_z = (world.height_at(wx, wy)
+                                    * config.TERRAIN_HEIGHT_SCALE)
                         self._splashes.append([
                             wx, wy, random.uniform(0.12, 0.28), 0.28,
-                            random.uniform(0.12, 0.22)])
+                            random.uniform(0.12, 0.22), ground_z, 0])
                 continue
 
             sx, sy = self.cam.iso_to_screen(wx, wy, z)
@@ -399,38 +441,64 @@ class Renderer:
                 alpha = int((75 + 145 * depth) * w.rain_amount)
                 color = (145 + int(30 * depth), 174 + int(28 * depth),
                          205 + int(25 * depth), min(235, alpha))
-                pygame.draw.line(layer, color, (int(sx), int(sy)),
-                                 (int(ex), int(ey)),
-                                 1 if depth < 0.78 else 2)
+                dx = (ex - sx) * length
+                dy = (ey - sy) * length
+                pygame.draw.line(layer, color,
+                                 (int(sx), int(sy)),
+                                 (int(sx + dx), int(sy + dy)),
+                                 thick)
             # Recycle drops that leave the simulated world bounds.
             if minx - 4 <= wx <= maxx + 4 and miny - 4 <= wy <= maxy + 4:
-                alive_drops.append([wx, wy, z, drop[3], depth])
+                drop[0], drop[1], drop[2] = wx, wy, z
+                alive_drops.append(drop)
         self._rain = alive_drops
 
-        # Splash rings are stored on the terrain too, so they remain in place
-        # as the camera pans and are projected through the same isometric view.
+        # Splash rings are stored on the terrain/water too, so they remain in
+        # place as the camera pans and are projected through the same view.
         alive_splashes = []
-        for wx, wy, life, duration, radius in self._splashes:
+        for wx, wy, life, duration, radius, z, on_water in self._splashes:
             life -= dt
             if life <= 0:
                 continue
             progress = 1.0 - life / duration
-            sx, sy = self.cam.iso_to_screen(wx, wy, 0.0)
-            rx = max(1, int(radius * self.cam.zoom *
-                            (0.45 + progress * 2.0) * 32))
-            ry = max(1, int(rx * 0.30))
-            alpha = int(170 * (1.0 - progress))
-            if -24 <= sx <= self.W + 24 and -24 <= sy <= self.H + 24:
-                pygame.draw.ellipse(layer, (175, 205, 225, alpha),
-                                    (int(sx - rx), int(sy - ry),
-                                     rx * 2, ry * 2), 1)
-                if progress < 0.24:
-                    crown = max(1, int(rx * (1.0 - progress)))
-                    pygame.draw.arc(layer, (215, 230, 242, alpha),
-                                    (int(sx - crown), int(sy - crown * 0.5),
-                                     crown * 2, max(2, crown)),
-                                    0.12, 3.02, 1)
-            alive_splashes.append([wx, wy, life, duration, radius])
+            sx, sy = self.cam.iso_to_screen(wx, wy, z)
+            if on_water:
+                rx = max(1, int(radius * self.cam.zoom *
+                                (0.55 + progress * 2.6) * 34))
+                ry = max(1, int(rx * 0.34))
+                alpha = int(155 * (1.0 - progress) *
+                            (0.55 + 0.45 * self.weather.rain_amount))
+                if -24 <= sx <= self.W + 24 and -24 <= sy <= self.H + 24:
+                    pygame.draw.ellipse(
+                        layer, (188, 224, 240, alpha),
+                        (int(sx - rx), int(sy - ry), rx * 2, ry * 2), 1)
+                    if progress < 0.55:
+                        pygame.draw.ellipse(
+                            layer, (220, 240, 250, alpha // 2),
+                            (int(sx - rx * 0.55), int(sy - ry * 0.55),
+                             max(2, int(rx * 1.1)), max(1, int(ry * 1.1))), 1)
+                    if progress < 0.22:
+                        pygame.draw.line(
+                            layer, (225, 242, 252, alpha),
+                            (int(sx), int(sy - 3 * self.cam.zoom)),
+                            (int(sx), int(sy - 8 * self.cam.zoom)), 1)
+            else:
+                rx = max(1, int(radius * self.cam.zoom *
+                                (0.45 + progress * 2.0) * 32))
+                ry = max(1, int(rx * 0.30))
+                alpha = int(170 * (1.0 - progress))
+                if -24 <= sx <= self.W + 24 and -24 <= sy <= self.H + 24:
+                    pygame.draw.ellipse(layer, (175, 205, 225, alpha),
+                                        (int(sx - rx), int(sy - ry),
+                                         rx * 2, ry * 2), 1)
+                    if progress < 0.24:
+                        crown = max(1, int(rx * (1.0 - progress)))
+                        pygame.draw.arc(layer, (215, 230, 242, alpha),
+                                        (int(sx - crown), int(sy - crown * 0.5),
+                                         crown * 2, max(2, crown)),
+                                        0.12, 3.02, 1)
+            alive_splashes.append(
+                [wx, wy, life, duration, radius, z, on_water])
         self._splashes = alive_splashes
         self.screen.blit(layer, (0, 0))
 
@@ -443,6 +511,8 @@ class Renderer:
         ground = self.cam.iso_to_screen(wx, wy, 0.0)
         if not (-180 <= ground[0] <= self.W + 180 and
                 -220 <= ground[1] <= self.H + 180):
+            # The strike is beyond the view: light the distant canopy instead.
+            self._draw_sheet_lightning(wx, wy)
             return
 
         # Deterministic branches: the strike jitters in height, but does not
@@ -456,8 +526,11 @@ class Renderer:
             points.append(self.cam.iso_to_screen(px, py, z))
         points.append(ground)
         pts = [(int(x), int(y)) for x, y in points]
-        pygame.draw.lines(self.screen, (95, 145, 205), False, pts, 5)
-        pygame.draw.lines(self.screen, (205, 226, 255), False, pts, 2)
+        power = float(getattr(self.weather, "last_strike_power", 0.7))
+        pygame.draw.lines(self.screen, (95, 145, 205), False, pts,
+                          3 + int(round(3 * power)))
+        pygame.draw.lines(self.screen, (205, 226, 255), False, pts,
+                          1 + int(round(power)))
         pygame.draw.lines(self.screen, (245, 250, 255), False, pts, 1)
 
         # A few short forks branch from the main channel toward the ground.
@@ -472,14 +545,36 @@ class Renderer:
         # Ground flash is localized at the strike point, not attached to player.
         gx, gy = ground
         self._lightning_glow.set_alpha(
-            int(115 * self.weather.lightning))
+            int((70 + 70 * power) * self.weather.lightning))
         self.screen.blit(self._lightning_glow,
                          (int(gx - 56), int(gy - 32)))
+
+    def _draw_sheet_lightning(self, wx: float, wy: float) -> None:
+        """Soft horizon glow for a strike that is outside the viewport."""
+        flash = float(self.weather.lightning)
+        if flash <= 0.03:
+            return
+        band = self._lightning_flash
+        band.fill((0, 0, 0, 0))
+        rng = random.Random(int(wx * 104729 + wy * 7919))
+        base_y = int(self.H * 0.10)
+        for i in range(4):
+            alpha = int((42 - i * 8) * flash * (0.75 + 0.25 * rng.random()))
+            if alpha <= 0:
+                continue
+            cx = rng.randint(-self.W // 4, self.W + self.W // 4)
+            w = int(self.W * (0.55 - i * 0.10))
+            y = base_y + i * int(self.H * 0.055)
+            pygame.draw.ellipse(band, (190, 214, 245, alpha),
+                                (cx - w // 2, y, w, max(18, self.H // 8)))
+        self.screen.blit(band, (0, 0))
 
     def _draw_weather_tint(self) -> None:
         """Subtle cool wet-weather grading and a brief whole-scene lightning flash."""
         amount = self.weather.rain_amount
-        self._weather_tint.fill((12, 22, 38, int(22 * amount)))
+        fog = self.weather.fog_density
+        alpha = int(22 * amount + 10 * fog)
+        self._weather_tint.fill((12, 22, 38, min(64, alpha)))
         self.screen.blit(self._weather_tint, (0, 0))
 
     # ------------------------------------------------------------------

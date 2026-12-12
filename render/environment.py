@@ -18,6 +18,14 @@ from render.renderers import (  # shared sprite-cache helpers
 )
 
 
+def _mix_color(a, b, f: float):
+    """Blend two RGB triples by ``f`` without allocating helper objects."""
+    f = 0.0 if f < 0.0 else (1.0 if f > 1.0 else f)
+    return (int(a[0] + (b[0] - a[0]) * f),
+            int(a[1] + (b[1] - a[1]) * f),
+            int(a[2] + (b[2] - a[2]) * f))
+
+
 class EnvironmentRenderer:
     """Draws the static scene: ground, water, obstacles, the beacon and
     depth sorting of all non-character world items."""
@@ -147,8 +155,63 @@ class EnvironmentRenderer:
                 (left - 1.0, midy),
             ))
 
-        # --- animated ripples -----------------------------------------
+        # --- storm reaction on the surface ----------------------------
+        # Rain and lightning are drawn as colour blends on top of the pond
+        # polygons: no extra full-screen buffers, no geometry changes.
         t = r.time
+        weather = getattr(r, "weather", None)
+        rain = getattr(weather, "rain_amount", 0.0) if weather else 0.0
+        flash = getattr(weather, "lightning", 0.0) if weather else 0.0
+        quality = getattr(r, "quality", 1)
+
+        if rain > 0.10 and quality >= 1:
+            ring_base = config.WATER_RAIN_RIPPLE
+            for tx, ty in world.water_tiles:
+                if tx < minx or tx > maxx or ty < miny or ty > maxy:
+                    continue
+                if world.tiles[ty][tx] == config.T_BRIDGE:
+                    continue
+                key = tx * 37 + ty * 19
+                if key % 4 != 0:
+                    continue
+                phase = (t * 0.82 + (key % 97) * 0.0137) % 1.0
+                if phase > 0.62:
+                    continue
+                prog = phase / 0.62
+                x, y = cam.iso_to_screen(tx + 0.5, ty + 0.5, water_z)
+                if x < -40 or x > r.W + 40 or y < -40 or y > r.H + 40:
+                    continue
+                rad = max(2.0, (2.0 + 9.5 * prog) * zoom
+                          * (0.75 + 0.35 * rain))
+                col = _mix_color(config.WATER_COLOR, ring_base,
+                                 0.55 * rain * (1.0 - prog))
+                pygame.draw.ellipse(
+                    screen, col,
+                    (int(x - rad), int(y - rad * 0.38),
+                     max(2, int(rad * 2.0)), max(1, int(rad * 0.76))), 1)
+
+        if flash > 0.02 and quality >= 1:
+            sheen_base = config.WATER_LIGHTNING_SHEEN
+            for tx, ty in world.water_tiles:
+                if tx < minx or tx > maxx or ty < miny or ty > maxy:
+                    continue
+                if world.tiles[ty][tx] == config.T_BRIDGE:
+                    continue
+                key = tx * 13 + ty * 7
+                if key % 3 != 0:
+                    continue
+                x, y = cam.iso_to_screen(tx + 0.5, ty + 0.5, water_z)
+                if x < -40 or x > r.W + 40 or y < -40 or y > r.H + 40:
+                    continue
+                shimmer = 0.55 + 0.45 * math.sin(t * 19.0 + key)
+                col = _mix_color(config.WATER_COLOR, sheen_base,
+                                 0.34 * flash * shimmer)
+                w = max(2, int(20 * zoom))
+                h = max(1, int(6 * zoom))
+                screen.fill(col, (int(x - w * 0.5), int(y - h * 0.5),
+                                  w, h))
+
+        # --- animated ripples -----------------------------------------
         ripple = r.assets.spr.get("ripple")
         if ripple is not None:
             ripple = scale_sprite(ripple, r._scaled_cache, zoom)

@@ -32,7 +32,7 @@ full-screen post-processing were removed and are not part of the runtime.
 | Map | Seeded 96 × 96-tile forest, 96 × 96 tiles |
 | Rendering | Direct Pygame software rendering; no shader/GL dependency |
 | Game mode | Single-player endless survival |
-| Tests | `207 passed, 571 subtests passed` with `pytest -q` |
+| Tests | `216 passed, 771 subtests passed` with `pytest -q` |
 | Art / audio | 100% procedural, generated at startup |
 
 ---
@@ -175,7 +175,9 @@ main.py ─► engine.Window ─► engine.Game  (menu / playing / inventory / j
 - Night lighting: near-total darkness, radial player light, directional
   flashlight beam, environmental lights, fireflies and embers.
 - Weather: clear → mist → light rain → heavy rain with wind, lightning, thunder,
-  and camera shake.
+  and camera shake. Around the pond the cycle escalates into a thunderstorm:
+  heavy varied rain, gust-driven foliage, pond impact rings and lightning
+  reflections, distance-delayed thunderclaps, and clap-synchronised shake.
 - Quality presets: Low, Medium, High, Ultra, plus adaptive Auto mode.
 - Animation: gait-driven walk/run/idle/attack/reload/death states with
   cross-fades.
@@ -275,6 +277,6 @@ has been exercised in the development environment on Windows 11.
 
 ---
 
-*Verification note: the 207-test result and smoke test were produced from the
-current working tree on 11 Dec 2026. Hardware-specific FPS remains a target,
+*Verification note: the 216-test result and smoke test were produced from the
+current working tree on 12 Dec 2026. Hardware-specific FPS remains a target,
 not a guarantee.*

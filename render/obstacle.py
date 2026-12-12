@@ -49,15 +49,26 @@ class ObstacleRenderer:
             return
         spr = scale_sprite(r.assets.sprite(o.kind, o.variant),
                            r._scaled_cache, r.cam.zoom * o.scale)
-        if o.kind == "tree" and r.quality >= 1:
-            sway = int(round(math.sin(r.time * 1.15 +
-                                      o.x * 0.63 + o.y * 0.41) * 1.25))
+        lean = 0
+        if o.kind in ("tree", "bush") and r.quality >= 1:
+            weather = getattr(r, "weather", None)
+            gust = getattr(weather, "gust", 0.0) if weather else 0.0
+            energy = getattr(weather, "wind_effect", 0.0) if weather else 0.0
+            energy = min(1.0, energy + gust * 0.45)
+            amp = 1.25 + (4.6 if o.kind == "tree" else 2.2) * energy
+            speed = 1.15 + 0.95 * energy
+            sway = int(round(math.sin(
+                r.time * speed + o.x * 0.63 + o.y * 0.41) * amp))
             if sway:
                 moved = r._tree_sway_cache.get((id(spr), sway))
                 if moved is None:
                     moved = pygame.transform.rotate(spr, sway * 1.15)
                     r._tree_sway_cache[(id(spr), sway)] = moved
                 spr = moved
+            if gust > 0.05:
+                wind_dir = getattr(weather, "wind_dir", 1.0) if weather else 1.0
+                lean = int(round(gust * wind_dir * energy
+                                 * (3.0 if o.kind == "tree" else 1.5)))
         cam = r.cam
         cx, cy = cam.iso_to_screen(o.x, o.y, 0.0)
         if cx < -160 or cx > r.W + 160 or cy < -180 or cy > r.H + 80:
@@ -68,5 +79,5 @@ class ObstacleRenderer:
                 64 if o.kind == "cabin" else 48)
             shadow_blit(r, o.x, o.y, width, 70, o.z)
         oy = -o.z * config.SCALE_Z * cam.zoom
-        r.screen.blit(spr, (cx - spr.get_width() / 2,
+        r.screen.blit(spr, (cx - spr.get_width() / 2 + lean,
                              cy - spr.get_height() + oy + 8 * cam.zoom))
