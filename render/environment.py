@@ -108,7 +108,12 @@ class EnvironmentRenderer:
                 continue
             if world.tiles[ty][tx] != config.T_WATER:
                 continue
-            x, y = cam.iso_to_screen(tx + 0.5, ty + 0.5, 0.0)
+            # Water tiles must use the same sampled terrain elevation as
+            # ground/lily tiles. Drawing them at z=0 offsets them from the
+            # raised terrain plane and exposes the dark clear colour between
+            # diamonds, producing a broken black pond with isolated blue tiles.
+            water_z = world.height_at(tx + 0.5, ty + 0.5) * config.TERRAIN_HEIGHT_SCALE
+            x, y = cam.iso_to_screen(tx + 0.5, ty + 0.5, water_z)
             if x < -40 or x > r.W + 40 or y < -40 or y > r.H + 40:
                 continue
 
