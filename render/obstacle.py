@@ -62,8 +62,11 @@ class ObstacleRenderer:
         cx, cy = cam.iso_to_screen(o.x, o.y, 0.0)
         if cx < -160 or cx > r.W + 160 or cy < -180 or cy > r.H + 80:
             return
-        if o.kind in ("tree", "shrine", "waterfall", "ruin", "rock"):
-            shadow_blit(r, o.x, o.y, 30 if o.kind == "rock" else 42, 70, o.z)
+        if o.kind in ("tree", "shrine", "waterfall", "ruin", "rock",
+                      "cabin", "tent", "bunker", "relay"):
+            width = 30 if o.kind in ("rock", "tent") else (
+                64 if o.kind == "cabin" else 48)
+            shadow_blit(r, o.x, o.y, width, 70, o.z)
         oy = -o.z * config.SCALE_Z * cam.zoom
         r.screen.blit(spr, (cx - spr.get_width() / 2,
                              cy - spr.get_height() + oy + 8 * cam.zoom))

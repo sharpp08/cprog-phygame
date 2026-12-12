@@ -16,6 +16,16 @@ class Progression:
     MAX_ACTIVE_WAVE_ENEMIES = 36
     INTERMISSION_SECONDS = 7.0
 
+    # Permanent run perks chosen at each survivor level. They are applied to
+    # the player entity and also stored as counts for the HUD and save file.
+    PERKS = {
+        "vitality": ("Vitality", 12.0, 0.0, 0.0, 0.0),
+        "marksman": ("Marksman", 0.0, 0.08, 0.0, 0.0),
+        "fleet": ("Fleet Footed", 0.0, 0.0, 0.05, 0.0),
+        "field_medic": ("Field Medic", 0.0, 0.0, 0.0, 0.18),
+    }
+    XP_BASE = 30
+
     def __init__(self) -> None:
         self.phase = "survival"
         self.state = "playing"       # playing | lost
@@ -32,15 +42,84 @@ class Progression:
         self.best_wave = 1
         self.best_score = 0
         self.best_time = 0.0
+        # Survivor progression: experience levels grant one permanent perk.
+        self.level = 1
+        self.xp = 0
+        self.xp_to_next = self.XP_BASE
+        self.perks: dict = {}
+        self._pending_levels = 0
+        self._perk_rng = random.Random(0x5EED)
+        self.last_perk = ""
 
     def notify(self, text: str, hold: float = 3.5) -> None:
         self.message = str(text)
         self.message_timer = max(0.0, float(hold))
 
-    def on_kill(self, zombie) -> None:
+    @property
+    def xp_ratio(self) -> float:
+        return max(0.0, min(1.0, self.xp / max(1.0, float(self.xp_to_next))))
+
+    def _grant_perk(self, player) -> str:
+        keys = list(self.PERKS.keys())
+        key = keys[self._perk_rng.randrange(len(keys))]
+        name, hp_bonus, damage_bonus, speed_bonus, heal_bonus = self.PERKS[key]
+        self.perks[key] = int(self.perks.get(key, 0)) + 1
+        if player is not None:
+            if hp_bonus:
+                player.max_hp = min(400.0, float(player.max_hp) + hp_bonus)
+                player.hp = min(player.max_hp, player.hp + hp_bonus)
+            if damage_bonus:
+                player.damage_multiplier = min(
+                    4.0, float(getattr(player, "damage_multiplier", 1.0))
+                    + damage_bonus)
+            if speed_bonus:
+                player.speed_multiplier = min(
+                    2.0, float(getattr(player, "speed_multiplier", 1.0))
+                    + speed_bonus)
+            if heal_bonus:
+                player.heal_multiplier = min(
+                    3.0, float(getattr(player, "heal_multiplier", 1.0))
+                    + heal_bonus)
+        self.last_perk = name
+        return name
+
+    def _check_levels(self, player) -> None:
+        while self.xp >= self.xp_to_next:
+            self.xp -= self.xp_to_next
+            self.level += 1
+            self.xp_to_next = int(self.XP_BASE + (self.level - 1) * 22)
+            if player is None:
+                self._pending_levels += 1
+                continue
+            name = self._grant_perk(player)
+            self._pending_levels = max(0, self._pending_levels - 1)
+            self.notify(f"LEVEL {self.level}  —  PERK: {name.upper()}", 4.0)
+
+    def restore_progress(self, data) -> None:
+        """Restore level/xp/perk counts from a saved progression dict."""
+        if not isinstance(data, dict):
+            return
+        try:
+            self.level = max(1, min(999, int(data.get("level", 1))))
+            self.xp = max(0, int(data.get("xp", 0)))
+            self.xp_to_next = max(
+                1, int(data.get("xp_to_next",
+                                self.XP_BASE + (self.level - 1) * 22)))
+            perks = data.get("perks", {})
+            if isinstance(perks, dict):
+                for key, value in perks.items():
+                    if key in self.PERKS:
+                        self.perks[key] = max(0, int(value))
+        except (TypeError, ValueError):
+            pass
+
+    def on_kill(self, zombie, player=None) -> None:
         multiplier = 1.0 + min(2.0, max(0, self.wave - 1) * 0.025)
-        self.score += int(getattr(zombie, "score", 10) * multiplier)
+        score = int(getattr(zombie, "score", 10) * multiplier)
+        self.score += score
         self.kills += 1
+        self.xp += max(4, int(round(score * 0.55)))
+        self._check_levels(player)
 
     @staticmethod
     def _alive_total(controller) -> int:
@@ -123,6 +202,11 @@ class Progression:
         dt = max(0.0, min(float(dt), 0.25))
         self.time += dt
         self.message_timer = max(0.0, self.message_timer - dt)
+        if self._pending_levels > 0 and player is not None:
+            while self._pending_levels > 0:
+                self._pending_levels -= 1
+                name = self._grant_perk(player)
+                self.notify(f"LEVEL {self.level}  —  PERK: {name.upper()}", 4.0)
         if self.state != "playing":
             return
         self.objective = "SURVIVE THE FOREST"

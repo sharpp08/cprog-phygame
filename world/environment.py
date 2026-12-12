@@ -39,6 +39,7 @@ class World:
         self.spawn_points = data["spawn_points"]
         self.lights = data["lights"]
         self.loot = data["loot"]
+        self.landmarks = data.get("landmarks", [])
         self._time = 0.0
         # group obstacles by kind for cheap rendering
         self._by_kind: dict = {}

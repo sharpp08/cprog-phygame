@@ -69,7 +69,7 @@ class Radar:
         self._map_rect = pygame.Rect(0, 0, mw, mh)
         self._world_key = (id(world), world.W, world.H)
 
-    def draw(self, screen, world, player, zombies=()) -> None:
+    def draw(self, screen, world, player, zombies=(), journal=None) -> None:
         key = (id(world), world.W, world.H)
         if self._world_key != key or self._terrain is None:
             self._build_terrain(world)
@@ -92,26 +92,65 @@ class Radar:
             return self.world_to_radar(wx, wy, world.W, world.H, map_rect)
 
         # Known fixed landmarks provide orientation without objective spoilers.
-        for pos, color, radius in (
-            (world.start, (125, 190, 125), 2),
-            (world.ruin, (185, 153, 103), 2),
-            (world.waterfall, (95, 190, 202), 2),
-            (world.shrine, (226, 190, 104), 3),
-        ):
-            pygame.draw.circle(screen, color, point(*pos), radius)
+        discovered = getattr(journal, "discovered", ()) if journal else ()
+        landmark_colors = {
+            "cabin": (222, 184, 120),
+            "tent": (199, 165, 112),
+            "bunker": (150, 164, 174),
+            "relay": (110, 202, 192),
+        }
+        landmarks = list(getattr(world, "landmarks", ()) or ())
+        if landmarks:
+            for record in landmarks:
+                color = landmark_colors.get(record.get("kind"),
+                                            (190, 178, 140))
+                is_known = record.get("id") in discovered
+                cx, cy = point(record["x"], record["y"])
+                if is_known:
+                    pygame.draw.circle(screen, color, (cx, cy), 3)
+                    pygame.draw.circle(screen, (24, 26, 20), (cx, cy), 3, 1)
+                else:
+                    pygame.draw.circle(screen, tuple(
+                        int(c * 0.55) for c in color), (cx, cy), 2, 1)
+        else:
+            for pos, color, radius in (
+                (world.start, (125, 190, 125), 2),
+                (world.ruin, (185, 153, 103), 2),
+                (world.waterfall, (95, 190, 202), 2),
+                (world.shrine, (226, 190, 104), 3),
+            ):
+                pygame.draw.circle(screen, color, point(*pos), radius)
 
-
-        # Nearby active infected produce animated red threat pings.
+        # Nearby active infected produce animated red threat pings. The
+        # closest pursuer also projects its actual detection range so the
+        # player can read how much ground is still safe.
         nearby_threats = []
         for enemy in zombies:
             if not getattr(enemy, "alive", False) or getattr(enemy, "spawning", False):
                 continue
             distance = math.hypot(enemy.x - player.x, enemy.y - player.y)
-            if distance <= 13.0 and getattr(enemy, "state", "idle") in (
-                    "pursue", "investigating", "searching", "stalking", "attack"):
+            if distance <= 14.0 and getattr(enemy, "state", "idle") in (
+                    "pursue", "investigating", "searching", "stalking",
+                    "attack"):
                 nearby_threats.append((enemy, distance))
+        nearby_threats.sort(key=lambda item: item[1])
 
         pulse_phase = (pygame.time.get_ticks() % 900) / 900.0
+        if nearby_threats:
+            closest, closest_distance = nearby_threats[0]
+            detect = float(getattr(closest, "detect", 10.0))
+            map_scale = map_rect.width / max(1.0, float(world.W))
+            ring_px = int(detect * map_scale)
+            if 4 <= ring_px <= map_rect.width // 2:
+                # Dashed detection circumference (12 arc segments).
+                ppx, ppy = point(player.x, player.y)
+                ring_rect = (ppx - ring_px, ppy - ring_px,
+                             ring_px * 2, ring_px * 2)
+                for arc in range(12):
+                    start = arc * math.tau / 12 + pulse_phase * 0.25
+                    pygame.draw.arc(screen, (128, 44, 38), ring_rect,
+                                    start, start + 0.22, 1)
+
         for enemy, distance in nearby_threats:
             ex, ey = point(enemy.x, enemy.y)
             phase = (pulse_phase + distance * 0.035) % 1.0
@@ -119,10 +158,22 @@ class Radar:
             pygame.draw.circle(screen, (255, 65, 55), (ex, ey), ring_radius, 1)
             pygame.draw.circle(screen, (235, 48, 42), (ex, ey), 2)
             pygame.draw.circle(screen, (255, 120, 95), (ex, ey), 1)
+            if distance <= 8.0:
+                # Close threats get a second, faster ping for urgency.
+                pygame.draw.circle(screen, (255, 140, 110), (ex, ey),
+                                   ring_radius + 2, 1)
+                pygame.draw.line(screen, (180, 55, 45),
+                                 (ex - 4, ey), (ex + 4, ey), 1)
 
         if nearby_threats:
+            nearest = nearby_threats[0][0]
+            angle = math.atan2(nearest.y - player.y, nearest.x - player.x)
+            # World axes map straight onto the radar plate: +x east, +y south.
+            bearing = math.degrees(angle) % 360.0
+            compass = ("E", "SE", "S", "SW", "W", "NW", "N", "NE")[
+                int((bearing + 22.5) // 45) % 8]
             alert = self._alert_font.render(
-                f"THREAT DETECTED  {len(nearby_threats)}", True,
+                f"THREAT {compass}  x{len(nearby_threats)}", True,
                 (255, 92, 76))
             screen.blit(alert, (x + 9, y + self.size - 19))
 

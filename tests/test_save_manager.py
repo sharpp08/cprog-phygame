@@ -71,6 +71,72 @@ class SaveManagerTests(unittest.TestCase):
         self.assertEqual(records["total_runs"], 2)
         self.assertEqual(records["total_kills"], 90)
 
+    def test_journal_and_survivor_level_persist(self):
+        self.progression.level = 3
+        self.progression.xp = 12
+        self.progression.xp_to_next = 74
+        self.progression.perks = {"vitality": 2}
+        journal = SimpleNamespace(to_dict=lambda: {
+            "discovered": ["ranger_cabin"],
+            "kills": {"fast": 2},
+            "notes": ["Found the cabin."],
+        })
+        self.assertTrue(self.manager.save(
+            self.player, self.progression, self.settings, journal=journal))
+        data = self.manager.load()
+        self.assertIsNotNone(data)
+        self.assertEqual(data["progression"]["level"], 3)
+        self.assertEqual(data["progression"]["xp"], 12)
+        self.assertEqual(data["progression"]["xp_to_next"], 74)
+        self.assertEqual(data["progression"]["perks"], {"vitality": 2})
+        self.assertEqual(data["journal"]["discovered"], ["ranger_cabin"])
+        self.assertEqual(data["journal"]["kills"], {"fast": 2})
+
+    def test_malformed_progression_fields_are_clamped(self):
+        self.progression.level = 0
+        self.progression.xp = -4
+        self.progression.xp_to_next = 0
+        self.progression.perks = {"vitality": -2, "bogus": 4}
+        self.assertTrue(self.manager.save(
+            self.player, self.progression, self.settings))
+        data = self.manager.load()
+        self.assertEqual(data["progression"]["level"], 1)
+        self.assertEqual(data["progression"]["xp"], 0)
+        self.assertEqual(data["progression"]["xp_to_next"], 1)
+        self.assertNotIn("bogus", data["progression"]["perks"])
+        self.assertEqual(data["progression"]["perks"]["vitality"], 0)
+
+    def test_corrupt_optional_fields_are_sanitized(self):
+        raw = {
+            "version": SAVE_VERSION,
+            "player": {
+                "x": 4, "y": 8, "hp": 70, "weapons": [],
+                "max_hp": "lots", "damage_multiplier": "high",
+                "speed_multiplier": None,
+                "attachments": {"scope": "many", "bogus": 2,
+                                "suppressor": 40},
+            },
+            "progression": {
+                "score": "many", "kills": None, "time": "later",
+                "wave": "soon", "level": "high", "xp": {},
+                "xp_to_next": "never", "perks": "none",
+            },
+        }
+        with open(self.manager.path, "w", encoding="utf-8") as handle:
+            json.dump(raw, handle)
+        data = self.manager.load()
+        self.assertIsNotNone(data)
+        self.assertEqual(data["player"]["max_hp"], config.PLAYER_MAX_HP)
+        self.assertEqual(data["player"]["damage_multiplier"], 1.0)
+        self.assertEqual(data["player"]["speed_multiplier"], 1.0)
+        # Unparseable attachment counts are dropped; unknown ids too.
+        self.assertEqual(data["player"]["attachments"],
+                         {"suppressor": 9})
+        self.assertEqual(data["progression"]["level"], 1)
+        self.assertEqual(data["progression"]["wave"], 1)
+        self.assertEqual(data["progression"]["xp_to_next"], 30)
+        self.assertEqual(data["progression"]["perks"], {})
+
     def test_delete_is_idempotent(self):
         self.manager.delete()
         self.manager.delete()

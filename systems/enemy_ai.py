@@ -37,6 +37,10 @@ class ZombieController:
         self.noise_timer = 0.0
         self.safe_zones = []
         self.rain_amount = 0.0
+        # Monotonic tick used for cheap distance-based AI level-of-detail.
+        self._ai_tick = 0
+        self._lod_stride = 3
+        self._lod_distance2 = 38.0 * 38.0
 
     # ------------------------------------------------------------------
     def set_context(self, player, audio, particles,
@@ -65,9 +69,11 @@ class ZombieController:
         z._repath_cd = random.uniform(0.4, 0.8)
         z._tx = self._player.x if self._player else x
         z._ty = self._player.y if self._player else y
-        # Alternate approach lanes so a group spreads around the survivor.
-        z._flank_offset = -0.58 if len(self.zombies) % 2 else 0.58
-        z._flank_radius = 0.86 + (len(self.zombies) % 3) * 0.14
+        # Golden-angle approach slots spread a group around the survivor
+        # instead of letting every infected converge on the same line.
+        z._flank_offset = ((len(self.zombies) * 2.399963) % 1.2566) - 0.6283
+        z._flank_radius = 0.78 + (len(self.zombies) % 3) * 0.12
+        z._slot_phase = (len(self.zombies) * 0.72) % math.tau
         if style is None:
             style = self._pick_emerge_style(x, y)
         if emerge:
@@ -154,6 +160,7 @@ class ZombieController:
                         "zombie_groan", relative_x, audible.dist((p.x, p.y)), 24.0)
                 elif audible is not None:
                     self._audio.play("zombie_groan")
+        self._ai_tick += 1
         for z in self.zombies:
             # Still emerging: let the spawn cinematics run, no AI yet.
             if z.spawning:
@@ -162,7 +169,27 @@ class ZombieController:
                 continue
             z._tx, z._ty = p.x, p.y
             z.update(dt)
-            self._behaviour(z, dt, p)
+
+            # Level of detail: infected far beyond the camera only need a
+            # decision every few frames. Their elapsed time is accumulated so
+            # the deferred step still integrates the same distance, which keeps
+            # distant groups advancing at the correct speed.
+            far = ((z.x - p.x) ** 2 + (z.y - p.y) ** 2) > self._lod_distance2
+            if far:
+                z._lod_dt = getattr(z, "_lod_dt", 0.0) + dt
+                z._lod_phase = getattr(z, "_lod_phase", 0) + 1
+                if z._lod_phase % self._lod_stride:
+                    if self._world is not None:
+                        z.z = (self._world.height_at(z.x, z.y)
+                               * config.TERRAIN_HEIGHT_SCALE)
+                    continue
+                step, z._lod_dt = z._lod_dt, 0.0
+            else:
+                z._lod_dt = 0.0
+                z._lod_phase = 0
+                step = dt
+
+            self._behaviour(z, step, p)
             if self._world is not None:
                 z.z = self._world.height_at(z.x, z.y) * config.TERRAIN_HEIGHT_SCALE
             # Refresh the selected pose after AI/movement without advancing
@@ -371,9 +398,15 @@ class ZombieController:
         distance = z.dist((player.x, player.y)) if distance is None else distance
         flashlight = bool(getattr(player, "flashlight_on", True))
         crouching = bool(getattr(player, "crouching", False))
+        ztype = getattr(z, "ztype", "regular")
         range_scale = 1.12 if flashlight else 0.68
         if crouching:
-            range_scale *= 0.58
+            # Stalkers hunt low to the ground and are far less fooled by a
+            # crouched silhouette than the shambling archetypes.
+            range_scale *= 0.82 if ztype == "stalker" else 0.58
+        if ztype == "screamer":
+            # Screamers are the pack's lookouts: they notice movement first.
+            range_scale *= 1.16
         range_scale *= 1.0 - 0.18 * max(0.0, min(1.0, self.rain_amount))
         if distance >= z.detect * range_scale:
             return False

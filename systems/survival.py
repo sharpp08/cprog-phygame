@@ -87,9 +87,29 @@ class SurvivalSystem:
         player.hp = min(player.max_hp, player.hp + healing)
         return True
 
+    def craft_ammo(self, weapon, cost: int = 4) -> bool:
+        """Press loose scavenged casings into reserve rounds for a weapon."""
+        if weapon is None or self.scrap < cost:
+            return False
+        if weapon.reserve >= weapon.spec["reserve_max"]:
+            return False
+        self.scrap -= cost
+        amount = max(2, int(round(weapon.mag_size * 0.5)))
+        weapon.add_reserve(amount)
+        return True
+
+    def craft_grenade(self, cost: int = 5) -> bool:
+        """Assemble a crude fragmentation charge from scavenged scrap."""
+        if self.scrap < cost or self.grenades >= 9:
+            return False
+        self.scrap -= cost
+        self.grenades = min(9, self.grenades + 1)
+        return True
+
     def use_medkit(self, player, healing: float = 40.0) -> bool:
         if self.medkits <= 0 or player.hp >= player.max_hp:
             return False
+        healing *= max(1.0, float(getattr(player, "heal_multiplier", 1.0)))
         self.medkits -= 1
         player.hp = min(player.max_hp, player.hp + healing)
         return True

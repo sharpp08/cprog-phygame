@@ -20,6 +20,14 @@ class Player(Entity):
         if "pistol" not in [w.kind for w in self.weapons]:
             self.weapons.insert(0, Weapon("pistol"))
         self.current = 0
+        # Uninstalled field upgrades carried in the pack, keyed by attachment
+        # id.  They are installed from the field inventory onto the equipped
+        # weapon and persist with the run.
+        self.attachment_inventory: dict = {}
+        # Permanent run perks (progression levels) modify these scales.
+        self.damage_multiplier = 1.0
+        self.speed_multiplier = 1.0
+        self.heal_multiplier = 1.0
 
         self.aim: Tuple[float, float] = (0.0, 0.0)
         self.facing = 1.0
@@ -76,6 +84,35 @@ class Player(Entity):
             self.weapons.append(w)
             self.current = len(self.weapons) - 1
 
+    # -- field upgrades -------------------------------------------------
+    def add_attachment(self, attachment: str) -> bool:
+        """Store one uninstalled field upgrade; False for unknown ids."""
+        if attachment not in config.ATTACHMENT_TYPES:
+            return False
+        self.attachment_inventory[attachment] = \
+            int(self.attachment_inventory.get(attachment, 0)) + 1
+        return True
+
+    def attachment_count(self) -> int:
+        return sum(int(v) for v in self.attachment_inventory.values())
+
+    def install_attachment(self, attachment: str,
+                           weapon_index: int | None = None) -> bool:
+        """Install a carried upgrade onto the equipped (or given) weapon."""
+        index = self.current if weapon_index is None else int(weapon_index)
+        if not (0 <= index < len(self.weapons)):
+            return False
+        if int(self.attachment_inventory.get(attachment, 0)) <= 0:
+            return False
+        if not self.weapons[index].install_attachment(attachment):
+            return False
+        remaining = int(self.attachment_inventory[attachment]) - 1
+        if remaining > 0:
+            self.attachment_inventory[attachment] = remaining
+        else:
+            self.attachment_inventory.pop(attachment, None)
+        return True
+
     # ------------------------------------------------------------------
     def set_aim(self, dirx: float, diry: float) -> None:
         self.aim = (dirx, diry)
@@ -98,6 +135,7 @@ class Player(Entity):
         self.footstep_sound = False
         target_speed = (config.PLAYER_RUN_SPEED if running
                         else config.PLAYER_WALK_SPEED) * max(0.2, min(1.0, speed_scale))
+        target_speed *= max(0.5, min(2.0, float(self.speed_multiplier)))
         if requested:
             mag = math.hypot(mv[0], mv[1]) or 1.0
             target_vx = mv[0] / mag * target_speed
@@ -262,6 +300,11 @@ class Player(Entity):
     def to_dict(self) -> dict:
         return {
             "x": self.x, "y": self.y, "hp": self.hp,
+            "max_hp": self.max_hp,
             "weapons": [w.to_dict() for w in self.weapons],
             "current": self.current,
+            "attachments": dict(sorted(self.attachment_inventory.items())),
+            "damage_multiplier": self.damage_multiplier,
+            "speed_multiplier": self.speed_multiplier,
+            "heal_multiplier": self.heal_multiplier,
         }

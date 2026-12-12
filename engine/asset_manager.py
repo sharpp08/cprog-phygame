@@ -412,6 +412,125 @@ class AssetManager:
         self.spr["shrine"] = self._shrine()
         self.spr["waterfall"] = self._waterfall()
         self.spr["ruin"] = self._ruin()
+        self._build_landmarks()
+
+    # ------------------------------------------------------------------
+    def _build_landmarks(self) -> None:
+        """Procedural ranger cabin, tent camp, bunker and relay tower.
+
+        These are pure Pygame surfaces like every other prop, so the new
+        explorable landmarks cost nothing at runtime beyond a scaled blit.
+        """
+        # Ranger cabin: log walls, steep shingled roof and a lit window.
+        W, H = 150, 132
+        s = pygame.Surface((W, H), pygame.SRCALPHA)
+        cx, base = W / 2, 108
+        pygame.draw.ellipse(s, (0, 0, 0, 80), (cx - 58, base + 6, 116, 20))
+        wall = (104, 78, 52)
+        self._draw_block(s, cx, base - 26, 84, 34, 48, wall,
+                         shade(wall, -0.42), shade(wall, -0.22))
+        # roof
+        roof_c = (92, 56, 46)
+        ry, top = base - 50, base - 96
+        pygame.draw.polygon(s, shade(roof_c, -0.45),
+                            [(cx - 56, ry + 4), (cx, top + 4),
+                             (cx + 56, ry + 4)])
+        pygame.draw.polygon(s, roof_c,
+                            [(cx - 56, ry), (cx - 12, top),
+                             (cx + 30, top), (cx + 56, ry)])
+        pygame.draw.polygon(s, shade(roof_c, 0.28),
+                            [(cx - 12, top), (cx - 18, ry - 2),
+                             (cx + 18, ry - 2), (cx + 30, top)])
+        for row in range(1, 5):
+            yy = top + row * 10
+            pygame.draw.line(s, shade(roof_c, -0.28),
+                             (cx - 44 + row * 3, yy),
+                             (cx + 44 - row * 3, yy), 1)
+        # porch, door, window
+        pygame.draw.rect(s, (78, 56, 38),
+                         (cx - 44, base - 24, 88, 7))
+        pygame.draw.rect(s, (48, 33, 24),
+                         (cx - 12, base - 56, 22, 32), border_radius=2)
+        pygame.draw.circle(s, (196, 170, 92), (cx + 1, base - 40), 2)
+        pygame.draw.rect(s, (255, 196, 96), (cx + 20, base - 54, 15, 13),
+                         border_radius=2)
+        pygame.draw.rect(s, (90, 64, 38), (cx + 20, base - 54, 15, 13),
+                         1, border_radius=2)
+        pygame.draw.line(s, (120, 110, 96), (cx - 26, base - 28),
+                         (cx - 26, base - 76), 6)
+        # chimney smoke is deliberately static so the prop stays cheap.
+        pygame.draw.rect(s, (86, 78, 70), (cx - 34, top - 18, 14, 24))
+        self.spr["cabin"] = s
+
+        # Survey tent: canvas triangle, guy ropes and a cold lantern.
+        W, H = 108, 92
+        s = pygame.Surface((W, H), pygame.SRCALPHA)
+        cx, base = W / 2, 76
+        pygame.draw.ellipse(s, (0, 0, 0, 74), (cx - 40, base + 2, 80, 16))
+        canvas = (122, 106, 74)
+        pygame.draw.polygon(s, shade(canvas, -0.32),
+                            [(cx - 38, base), (cx, base - 48),
+                             (cx, base)])
+        pygame.draw.polygon(s, canvas,
+                            [(cx, base - 48), (cx + 38, base), (cx, base)])
+        pygame.draw.polygon(s, shade(canvas, 0.18),
+                            [(cx, base - 48), (cx + 12, base - 30),
+                             (cx + 2, base)])
+        pygame.draw.polygon(s, (48, 40, 30),
+                            [(cx - 9, base), (cx, base - 22),
+                             (cx + 9, base)])
+        for ox in (-38, 38):
+            pygame.draw.line(s, (92, 82, 62), (cx, base - 48),
+                             (cx + ox, base + 6), 1)
+        pygame.draw.circle(s, (240, 190, 110), (cx + 22, base - 6), 3)
+        self.spr["tent"] = s
+
+        # Flooded bunker: low concrete cap, steel hatch and moss.
+        W, H = 128, 96
+        s = pygame.Surface((W, H), pygame.SRCALPHA)
+        cx, base = W / 2, 78
+        pygame.draw.ellipse(s, (0, 0, 0, 76), (cx - 48, base + 2, 96, 14))
+        concrete = (108, 108, 102)
+        self._draw_block(s, cx, base - 34, 86, 30, 28, concrete,
+                         shade(concrete, -0.35), shade(concrete, -0.16))
+        self._draw_block(s, cx, base - 54, 54, 20, 16,
+                         shade(concrete, 0.08), shade(concrete, -0.4),
+                         shade(concrete, -0.22))
+        pygame.draw.rect(s, (58, 62, 58),
+                         (cx - 15, base - 55, 30, 12), border_radius=2)
+        pygame.draw.line(s, (98, 104, 96), (cx - 12, base - 50),
+                         (cx + 12, base - 50), 2)
+        for ox, oy, rr in ((-34, -12, 9), (28, -6, 7), (-20, 18, 6),
+                           (36, 14, 8)):
+            pygame.draw.ellipse(s, (70, 92, 54),
+                                (cx + ox, base + oy, rr * 2, rr))
+        self.spr["bunker"] = s
+
+        # Research relay: lattice mast, dish and a red warning beacon.
+        W, H = 90, 160
+        s = pygame.Surface((W, H), pygame.SRCALPHA)
+        cx, base = W / 2, 138
+        pygame.draw.ellipse(s, (0, 0, 0, 70), (cx - 28, base + 2, 56, 12))
+        for ox in (-18, 18):
+            pygame.draw.line(s, (92, 98, 100), (cx + ox, base),
+                             (cx + ox * 0.35, base - 118), 4)
+        for step in range(1, 6):
+            yy = base - step * 20
+            half = 18 - step * 2.4
+            pygame.draw.line(s, (122, 128, 128),
+                             (cx - half, yy), (cx + half, yy), 3)
+            pygame.draw.line(s, (86, 92, 94), (cx - half, yy),
+                             (cx + half, yy - 20), 1)
+        dish_y = base - 104
+        pygame.draw.ellipse(s, (150, 160, 165),
+                            (cx - 22, dish_y - 12, 44, 24), 3)
+        pygame.draw.line(s, (170, 178, 182), (cx, dish_y),
+                         (cx + 8, dish_y - 20), 3)
+        pygame.draw.circle(s, (220, 70, 55), (cx, base - 124), 5)
+        pygame.draw.circle(s, (255, 140, 110), (cx, base - 124), 2)
+        pygame.draw.rect(s, (74, 80, 78), (cx - 26, base - 8, 52, 12),
+                         border_radius=2)
+        self.spr["relay"] = s
 
     def _draw_block(self, s, cx, top, w, d, h, top_c, left_c, right_c):
         half = d / 2
@@ -1562,6 +1681,19 @@ class AssetManager:
                                  border_radius=2)
                 pygame.draw.rect(s, col, (cx - 2, cy - 5, 4, 12))
                 pygame.draw.rect(s, col, (cx - 5, cy - 2, 10, 4))
+            elif ptype.startswith("attachment_"):
+                # Machined upgrade module: dark case, bright rail and lens.
+                pygame.draw.rect(s, shade(col, -0.45),
+                                 (cx - 10, cy - 7, 20, 15),
+                                 border_radius=3)
+                pygame.draw.rect(s, col, (cx - 8, cy - 5, 16, 11),
+                                 border_radius=2)
+                pygame.draw.rect(s, (36, 42, 40),
+                                 (cx - 6, cy - 2, 12, 3))
+                pygame.draw.circle(s, shade(col, 0.55), (cx + 5, cy - 3), 3)
+                pygame.draw.circle(s, (235, 240, 235), (cx + 5, cy - 3), 1)
+                pygame.draw.line(s, shade(col, 0.3), (cx - 7, cy + 5),
+                                 (cx + 3, cy + 5), 1)
             else:  # weapon crate
                 pygame.draw.rect(s, shade(col, -0.4), (cx - 11, cy - 6, 22,
                                                         16),

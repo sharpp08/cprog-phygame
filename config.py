@@ -46,11 +46,11 @@ FPS = 60
 MAX_RENDER_FPS = 120  # render cap; simulation remains fixed at 60 Hz
 WINDOW_TITLE = "CPROG PHYGAME - Isometric Zombie Survival"
 
-# Graphics quality levels:
-#   low      - minimal fog/particles, no post-processing
-#   medium   - fog, fireflies, basic post-processing
-#   high     - richer lighting, chromatic aberration, better bloom
-#   ultra    - full post-processing chain at higher effect resolution
+# Graphics quality levels (direct Pygame rendering; no post-processing):
+#   low      - minimal particles, no fireflies/mist/sway, coarse flashlight
+#   medium   - fireflies, water animation, mist and foliage sway
+#   high     - full particle density and a finer flashlight beam
+#   ultra    - densest particles and the finest flashlight beam
 QUALITY = ("low", "medium", "high", "ultra")
 
 # ---------------------------------------------------------------------------
@@ -203,7 +203,40 @@ PICKUP_TYPES = {
     "water": {"color": (95, 155, 195), "value": 1},
     "weapon_shotgun": {"color": (210, 180, 120), "value": 1},
     "weapon_rifle": {"color": (200, 210, 230), "value": 1},
+    # Field weapon upgrades are collected as rare scavenge crates.
+    "attachment_scope": {"color": (150, 180, 205), "value": 1},
+    "attachment_suppressor": {"color": (120, 135, 125), "value": 1},
+    "attachment_extended_mag": {"color": (195, 160, 95), "value": 1},
+    "attachment_reinforced_spring": {"color": (175, 130, 110), "value": 1},
 }
+
+# ---------------------------------------------------------------------------
+# Weapon attachments (installed from the field inventory onto any weapon)
+# ---------------------------------------------------------------------------
+ATTACHMENT_TYPES = {
+    "scope": {
+        "name": "Field Scope",
+        "short": "SCOPE",
+        "detail": "Tightens shot spread by 32 percent for precise long shots.",
+    },
+    "suppressor": {
+        "name": "Improvised Suppressor",
+        "short": "SUPPRESSOR",
+        "detail": "Cuts the gunshot noise radius to 42 percent.",
+    },
+    "extended_mag": {
+        "name": "Extended Magazine",
+        "short": "EXT. MAG",
+        "detail": "Increases magazine capacity by 50 percent and tops it up.",
+    },
+    "reinforced_spring": {
+        "name": "Reinforced Spring",
+        "short": "HEAVY SPRING",
+        "detail": "Faster cycling, 22 percent quicker reloads and less recoil.",
+    },
+}
+ATTACHMENT_ORDER = ("scope", "suppressor", "extended_mag",
+                    "reinforced_spring")
 
 # ---------------------------------------------------------------------------
 # Forest landmarks

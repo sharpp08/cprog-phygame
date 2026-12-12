@@ -12,6 +12,21 @@ import config
 SAVE_VERSION = 2
 SAVE_FILE = "save.json"
 RECORDS_FILE = "survival_records.json"
+KNOWN_PERKS = {"vitality", "marksman", "fleet", "field_medic"}
+
+
+def _safe_int(value, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _safe_float(value, default: float = 0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
 
 
 class SaveManager:
@@ -44,7 +59,7 @@ class SaveManager:
             return False
 
     def save(self, player, progression, settings: dict,
-             survival=None) -> bool:
+             survival=None, journal=None) -> bool:
         """Persist a resumable run without any story/clue state."""
         data = {
             "version": SAVE_VERSION,
@@ -55,6 +70,15 @@ class SaveManager:
                 "kills": int(progression.kills),
                 "time": float(progression.time),
                 "wave": max(1, int(progression.wave)),
+                "level": max(1, int(getattr(progression, "level", 1))),
+                "xp": max(0, int(getattr(progression, "xp", 0))),
+                "xp_to_next": max(1, int(getattr(
+                    progression, "xp_to_next", 30))),
+                "perks": {str(key): max(0, int(value))
+                          for key, value in getattr(
+                              progression, "perks", {}).items()
+                          if key in KNOWN_PERKS
+                          and isinstance(value, (int, float))},
             },
             "survival": {
                 "stamina": survival.stamina if survival else 100.0,
@@ -69,6 +93,7 @@ class SaveManager:
                 "food": survival.food if survival else 2,
                 "water": survival.water if survival else 2,
             },
+            "journal": journal.to_dict() if journal is not None else {},
             "settings": settings if isinstance(settings, dict) else {},
         }
         return self._atomic_json(self.path, data)
@@ -143,12 +168,53 @@ class SaveManager:
         data["survival"] = data.get("survival", {})
         if not isinstance(data["survival"], dict):
             data["survival"] = {}
+        data["journal"] = data.get("journal", {})
+        if not isinstance(data["journal"], dict):
+            data["journal"] = {}
+        # Optional player progression fields are clamped here so a corrupted
+        # save cannot crash world restoration later.
+        player["max_hp"] = max(
+            config.PLAYER_MAX_HP,
+            min(400.0, _safe_float(
+                player.get("max_hp", config.PLAYER_MAX_HP),
+                config.PLAYER_MAX_HP)))
+        player["damage_multiplier"] = max(
+            0.5, min(4.0, _safe_float(
+                player.get("damage_multiplier", 1.0), 1.0)))
+        player["speed_multiplier"] = max(
+            0.5, min(2.0, _safe_float(
+                player.get("speed_multiplier", 1.0), 1.0)))
+        player["heal_multiplier"] = max(
+            1.0, min(3.0, _safe_float(
+                player.get("heal_multiplier", 1.0), 1.0)))
+        attachments = player.get("attachments", {})
+        sanitized_attachments = {}
+        if isinstance(attachments, dict):
+            for key, value in attachments.items():
+                key = str(key)
+                if key not in config.ATTACHMENT_TYPES:
+                    continue
+                count = max(0, min(9, _safe_int(value, 0)))
+                if count:
+                    sanitized_attachments[key] = count
+        player["attachments"] = sanitized_attachments
         # Legacy clue, shrine, phase and exploration data are intentionally
         # ignored. A loaded run resumes as an ordinary endless survival run.
+        perks = progression.get("perks", {})
+        if not isinstance(perks, dict):
+            perks = {}
         data["progression"] = {
-            "score": max(0, int(progression.get("score", 0))),
-            "kills": max(0, int(progression.get("kills", 0))),
-            "time": max(0.0, float(progression.get("time", 0.0))),
-            "wave": max(1, int(progression.get("wave", 1))),
+            "score": max(0, _safe_int(progression.get("score", 0))),
+            "kills": max(0, _safe_int(progression.get("kills", 0))),
+            "time": max(0.0, _safe_float(progression.get("time", 0.0))),
+            "wave": max(1, _safe_int(progression.get("wave", 1), 1)),
+            "level": max(1, min(999, _safe_int(
+                progression.get("level", 1), 1))),
+            "xp": max(0, _safe_int(progression.get("xp", 0))),
+            "xp_to_next": max(1, _safe_int(
+                progression.get("xp_to_next", 30), 30)),
+            "perks": {str(k): max(0, min(99, _safe_int(v, 0)))
+                      for k, v in perks.items()
+                      if k in KNOWN_PERKS and isinstance(v, (int, float))},
         }
         return data

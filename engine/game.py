@@ -24,6 +24,7 @@ from systems.horror_director import HorrorDirector
 from systems.horde_director import HordeDirector
 from systems.survival import SurvivalSystem
 from systems.survival_events import SurvivalEventDirector
+from systems.journal import Journal
 from systems.save_manager import SaveManager
 from graphics.startup_optimizer import prepare_startup
 from profiling.auto_quality import AutoQualityController
@@ -33,6 +34,7 @@ from ui.hud import HUD
 from ui.main_menu import MainMenu
 from ui.pause_menu import PauseMenu
 from ui.inventory_menu import InventoryMenu
+from ui.journal_menu import JournalMenu
 from ui.settings_menu import SettingsMenu
 from ui.widgets import FontSet
 from ui.loading_screen import LoadingScreen
@@ -84,6 +86,7 @@ class Game:
         self.loading_screen = LoadingScreen(config.WINDOW_W, config.WINDOW_H)
         self.pause_menu: Optional[PauseMenu] = None
         self.inventory_menu: Optional[InventoryMenu] = None
+        self.journal_menu: Optional[JournalMenu] = None
         self.settings_menu: Optional[SettingsMenu] = None
         self.game_over: Optional[GameOver] = None
         self.hud: Optional[HUD] = None
@@ -99,6 +102,9 @@ class Game:
         self.events: Optional[SurvivalEventDirector] = None
         self.horror: Optional[HorrorDirector] = None
         self.hordes: Optional[HordeDirector] = None
+        self.journal: Optional[Journal] = None
+        self._last_wave = 1
+        self._last_level = 1
         self._prev_hp = 0.0
         self._heartbeat_timer = 0.0
         self._breath_timer = 0.0
@@ -255,6 +261,10 @@ class Game:
         self.progression = Progression()
         self.survival = SurvivalSystem()
         self.events = SurvivalEventDirector()
+        self.journal = Journal()
+        self.journal.bind_world(self.wm.world)
+        self._last_wave = 1
+        self._last_level = 1
         self.player.flashlight_on = self.survival.flashlight_on
         self.horror = HorrorDirector()
         self.hordes = HordeDirector()
@@ -367,13 +377,34 @@ class Game:
         weapons = [Weapon.from_dict(w) for w in pd["weapons"]]
         self.player = Player(px, py, weapons=weapons)
         self.player.current = pd.get("current", 0)
-        self.player.hp = pd.get("hp", config.PLAYER_MAX_HP)
+        self.player.max_hp = max(config.PLAYER_MAX_HP,
+                                 min(400.0, float(pd.get(
+                                     "max_hp", config.PLAYER_MAX_HP))))
+        self.player.hp = min(self.player.max_hp,
+                             float(pd.get("hp", config.PLAYER_MAX_HP)))
+        self.player.damage_multiplier = max(
+            0.5, min(4.0, float(pd.get("damage_multiplier", 1.0))))
+        self.player.speed_multiplier = max(
+            0.5, min(2.0, float(pd.get("speed_multiplier", 1.0))))
+        self.player.heal_multiplier = max(
+            1.0, min(3.0, float(pd.get("heal_multiplier", 1.0))))
+        attachments = pd.get("attachments", {})
+        if isinstance(attachments, dict):
+            for attachment, count in attachments.items():
+                try:
+                    amount = max(0, min(9, int(count)))
+                except (TypeError, ValueError):
+                    continue
+                for _ in range(amount):
+                    self.player.add_attachment(str(attachment))
         pg = data["progression"]
         self.wm.setup(self.player, self.audio, self.particles)
         self.combat = CombatSystem(self.wm.grid)
         self.progression = Progression()
         self.survival = SurvivalSystem()
         self.events = SurvivalEventDirector()
+        self.journal = Journal.from_dict(data.get("journal", {}))
+        self.journal.bind_world(self.wm.world)
         self.horror = HorrorDirector()
         self.hordes = HordeDirector()
         sd = data.get("survival", {})
@@ -394,6 +425,9 @@ class Game:
         self.progression.kills = pg.get("kills", 0)
         self.progression.time = pg.get("time", 0.0)
         self.progression.wave = max(1, int(pg.get("wave", 1)))
+        self.progression.restore_progress(pg)
+        self._last_wave = self.progression.wave
+        self._last_level = self.progression.level
         self.cam = Camera(*self.screen.get_size(),
                           zoom=self.settings["zoom"])
         self.cam.set_target(self.player.x, self.player.y)
@@ -576,6 +610,9 @@ class Game:
             if event.type == pygame.KEYDOWN and event.key in (pygame.K_i, pygame.K_TAB):
                 self._open_inventory()
                 return
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_j:
+                self._open_journal()
+                return
             self.input.process(event)
             if event.type == pygame.KEYDOWN and event.key == pygame.K_m:
                 if self.hud is not None:
@@ -603,8 +640,17 @@ class Game:
                 elif self.survival:
                     self.progression.notify("Need 3 scrap and missing health to craft", 2.0)
             if event.type == pygame.KEYDOWN and event.key == pygame.K_q:
-                if self.combat is not None:
-                    self.combat.request_melee(self.player)
+                if self.combat is not None and \
+                        self.combat.request_melee(self.player):
+                    self.wm.controller.emit_noise(
+                        self.player.x, self.player.y, 4.5, 0.5)
+                    self.audio.play("weapon_switch")
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_n:
+                if self.survival and self.survival.craft_ammo(self.player.weapon):
+                    self.progression.notify("Ammunition crafted from scrap", 2.0)
+                    self.audio.play("reload")
+                elif self.survival:
+                    self.progression.notify("Need 4 scrap and reserve space", 2.0)
             if event.type == pygame.KEYDOWN and event.key == pygame.K_g:
                 if self.survival and self.survival.grenades > 0 and self.combat:
                     if self.combat.throw_grenade(self.player, self.player.aim):
@@ -636,6 +682,11 @@ class Game:
                     event, self.player, self.survival, self.audio)
                 if result == "close":
                     self.inventory_menu = None
+                    self.state = "playing"
+        elif self.state == "journal":
+            if self.journal_menu is not None:
+                if self.journal_menu.handle(event, self.audio) == "close":
+                    self.journal_menu = None
                     self.state = "playing"
         elif self.state == "paused":
             self._handle_pause_result(self.pause_menu.handle(event,
@@ -685,6 +736,12 @@ class Game:
         self.audio.play("inventory_open")
         self._crossfade(self._render, duration=0.18)
 
+    def _open_journal(self) -> None:
+        self.journal_menu = JournalMenu(*self.screen.get_size())
+        self.state = "journal"
+        self.audio.play("journal_open")
+        self._crossfade(self._render, duration=0.18)
+
     def _open_pause(self) -> None:
         self.pause_menu = PauseMenu(*self.screen.get_size())
         self.state = "paused"
@@ -708,7 +765,8 @@ class Game:
         if self.player is not None and self.progression is not None \
                 and self.progression.state == "playing":
             self.save_manager.save(self.player, self.progression,
-                                   self.settings, self.survival)
+                                   self.settings, self.survival,
+                                   getattr(self, "journal", None))
         self.audio.stop_rain()
         self.state = "menu"
         self.settings_menu = None
@@ -766,8 +824,13 @@ class Game:
         # firing
         auto = w.fire_mode == "auto"
         if self.input.mouse_down and (auto or self.input.mouse_pressed):
-            self.combat.fire(player, aim, self.audio, self.particles)
-            self.wm.controller.emit_noise(player.x, player.y, 19.0, 1.6)
+            # Only a shot that actually left the barrel can be heard; dry
+            # clicks and blocked trigger pulls must not broadcast noise.
+            if self.combat.fire(player, aim, self.audio, self.particles):
+                noise = max(3.0, 19.0 * w.noise_multiplier)
+                self.wm.controller.emit_noise(
+                    player.x, player.y, noise,
+                    1.6 * w.noise_multiplier)
         elif self.input.mouse_pressed and w.is_empty():
             if w.start_reload():
                 self.audio.play("reload")
@@ -791,9 +854,11 @@ class Game:
                                     self.particles, self.audio)
         for z in killed:
             self.wm.controller.kill(z)
-            self.progression.on_kill(z)
+            self.progression.on_kill(z, player)
             if self.survival is not None:
                 self.survival.add_scrap(1)
+            if self.journal is not None:
+                self.journal.record_kill(z)
         self.wm.controller.zombies = [z for z in self.wm.controller.zombies
                                        if z.alive]
         # pickups
@@ -801,6 +866,18 @@ class Game:
             apply_pickup(player, p, self.audio, self.survival)
         # progression + world + particles
         self.progression.update(dt, player, self.wm.controller, self.wm.world)
+        if self.progression.level != self._last_level:
+            self._last_level = self.progression.level
+            self.audio.play("level_up")
+        if self.journal is not None:
+            for record in self.journal.update(dt, player, self.wm.world):
+                self.progression.notify(
+                    "LOCATION RECORDED  —  "
+                    + str(record.get("name", "UNKNOWN")).upper(), 3.5)
+                self.audio.play("discovery")
+            if self.progression.wave != self._last_wave:
+                self._last_wave = self.progression.wave
+                self.journal.record_wave(self._last_wave)
         self.wm.update_supply_respawn(dt, player)
         if self.events is not None:
             self.events.update(dt, player, self.wm, self.progression)
@@ -890,7 +967,8 @@ class Game:
     # ------------------------------------------------------------------
     def _render(self) -> None:
         has_world = self.renderer is not None and self.wm is not None
-        if self.state in ("playing", "paused", "settings", "inventory") and has_world:
+        if self.state in ("playing", "paused", "settings", "inventory",
+                          "journal") and has_world:
             tension = self.horror.tension if self.horror is not None else 0.0
             self.renderer.render_frame(self.wm.world, self.player,
                                        self.wm.controller.zombies,
@@ -902,7 +980,8 @@ class Game:
                           self.survival, self.dt,
                           horror=self.horror,
                           world=self.wm.world,
-                          zombies=self.wm.controller.zombies)
+                          zombies=self.wm.controller.zombies,
+                          journal=self.journal)
             if self.state == "paused" and self.pause_menu is not None:
                 self.pause_menu.draw(self.screen, self.fonts)
             elif self.state == "settings" and self.settings_menu is not None:
@@ -910,6 +989,9 @@ class Game:
             elif self.state == "inventory" and self.inventory_menu is not None:
                 self.inventory_menu.draw(self.screen, self.player,
                                          self.survival)
+            elif self.state == "journal" and self.journal_menu is not None \
+                    and self.journal is not None:
+                self.journal_menu.draw(self.screen, self.journal, self.player)
         elif self.state == "settings":
             # Settings can be opened directly from the main menu, before a
             # world/renderer exists. Keep the cinematic menu visible beneath

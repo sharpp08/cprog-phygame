@@ -18,7 +18,7 @@ The playable forest is now 96 × 96 tiles (4× the previous 48 × 48 area). Gene
 - Ground tiles, actors, pickups and obstacles use sampled terrain elevation.
 - Fallen logs and exposed roots are inexpensive procedural primitives; existing tree, rock, bush and ruin sprites are reused.
 - Obstacle visibility uses 12-tile spatial buckets, in addition to the renderer's camera culling and sprite caches.
-- Existing weather, fog, flashlight, lighting and post-processing systems remain active.
+- Existing weather, fog, flashlight and lighting systems remain active. All rendering is direct Pygame; no post-processing or GPU pass exists.
 
 ## Validation
 The environment test module covers deterministic map size/density, start-to-shrine connectivity, circular tree collision, elevation bounds, spawn-point reachability, obstacle culling and path clearance. Full graphics validation remains hardware-independent; a live FPS benchmark must be measured on the target PC.

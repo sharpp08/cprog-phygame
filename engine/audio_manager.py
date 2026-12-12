@@ -85,7 +85,12 @@ class AudioManager:
             np.zeros(n // 2),
             self._noise(n // 2) * self._decay(n // 2, 20) * 0.5,
         ])
-        click = np.pad(click, (0, n - len(click)))
+        # Trim or zero-pad to exactly one buffer; the concatenated parts can
+        # overrun the target duration in a single click.
+        if len(click) < n:
+            click = np.pad(click, (0, n - len(click)))
+        else:
+            click = click[:n]
         self.sfx["reload"] = _f32_to_sound(
             click / max(1, np.max(np.abs(click))))
 
@@ -196,6 +201,63 @@ class AudioManager:
         cell_hum = np.sin(2 * np.pi * (210 + 35 * np.sin(2 * np.pi * 3 * t)) * t)
         self.sfx["battery_swap"] = _f32_to_sound(
             cell_click * 0.58 + cell_hum * np.exp(-t * 8.0) * 0.18)
+
+        # Ground-breaking spawn cue used by the emerge cinematics.  A wet,
+        # filtered swell sits under a rising groan so it reads differently
+        # from the ordinary idle groan.
+        n = int(r * 1.25)
+        t = np.arange(n) / r
+        swell = self._lp(self._noise(n), 0.08) * np.sin(np.pi * t / 1.25) ** 1.4
+        rise = np.sin(2 * np.pi * np.cumsum(
+            58.0 + 46.0 * t / 1.25) / r) * self._decay(n, 1.4) * 0.45
+        self.sfx["zombie_emerge"] = _f32_to_sound(swell * 0.5 + rise)
+
+        # Grenade blast: deep thump + broadband debris tail.
+        n = int(r * 1.0)
+        t = np.arange(n) / r
+        blast = self._lp(self._noise(n), 0.16) * self._decay(n, 4.0)
+        body = np.sin(2 * np.pi * np.cumsum(82.0 - 40.0 * t) / r)
+        body *= self._decay(n, 5.0)
+        debris = self._lp(self._noise(n), 0.7) * self._decay(n, 9.0) * 0.25
+        sig = blast * 1.15 + body * 0.85 + debris
+        self.sfx["explosion"] = _f32_to_sound(
+            sig / max(1.0, np.max(np.abs(sig))) * 0.95)
+
+        # Field upgrade ratchet: three metallic clicks and a seated thunk.
+        n = int(r * 0.55)
+        t = np.arange(n) / r
+        ratchet = np.zeros(n)
+        for start in (0.04, 0.16, 0.28):
+            local = np.maximum(0.0, t - start)
+            mask = t >= start
+            click = self._lp(self._noise(n), 0.62) * np.exp(-local * 90.0)
+            ring = np.sin(2 * np.pi * 1450 * local) * np.exp(-local * 60.0)
+            ratchet[mask] += (click[mask] * 0.5 + ring[mask] * 0.22)
+        seat = np.sin(2 * np.pi * 240 * np.maximum(0.0, t - 0.4))
+        seat *= np.exp(-np.maximum(0.0, t - 0.4) * 26.0) * 0.35
+        self.sfx["attachment_install"] = _f32_to_sound(ratchet + seat)
+
+        # Journal page turn.
+        n = int(r * 0.4)
+        t = np.arange(n) / r
+        page = self._lp(self._noise(n), 0.11) * np.sin(np.pi * t / 0.4) ** 2
+        self.sfx["journal_open"] = _f32_to_sound(page * 0.5)
+        self.sfx["journal_close"] = _f32_to_sound(page[::-1] * 0.42)
+
+        # Milestone discovery / level chimes (soft, low-mix).
+        n = int(r * 0.9)
+        t = np.arange(n) / r
+        bell = (np.sin(2 * np.pi * 392 * t) * 0.55 +
+                np.sin(2 * np.pi * 587 * t) * 0.3 +
+                np.sin(2 * np.pi * 784 * t) * 0.15)
+        bell *= np.exp(-t * 3.2)
+        self.sfx["discovery"] = _f32_to_sound(bell * 0.55)
+
+        n = int(r * 0.7)
+        t = np.arange(n) / r
+        rise = np.sin(2 * np.pi * np.cumsum(330 + 420 * t / 0.7) / r)
+        rise *= np.exp(-t * 2.4) * 0.4
+        self.sfx["level_up"] = _f32_to_sound(rise + bell[:n] * 0.25)
 
         # Three grounded footfall textures prevent every gait from sharing
         # one identical synthetic thump.
