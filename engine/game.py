@@ -970,6 +970,11 @@ class Game:
         if self.state in ("playing", "paused", "settings", "inventory",
                           "journal") and has_world:
             tension = self.horror.tension if self.horror is not None else 0.0
+            if self.state != "playing":
+                # The shake only advances while the simulation runs. Without
+                # this, pausing mid-thunderclap would leave the world frozen
+                # off-centre behind the menu.
+                self.renderer.shake.reset()
             self.renderer.render_frame(self.wm.world, self.player,
                                        self.wm.controller.zombies,
                                        self.wm.active_pickups(),

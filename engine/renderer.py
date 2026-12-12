@@ -38,6 +38,8 @@ class Renderer:
         self.visual = VisualEnhancement(self.W, self.H)
         # Lightweight camera feedback and weather; no post-processing.
         self.shake = ScreenShake()
+        # Whole-pixel shake offset applied to the last rendered frame.
+        self.last_shake_offset = (0, 0)
         self._damage_flash = 0.0
         self.weather = Weather(seed=1)
         self._battery = 100.0
@@ -545,18 +547,6 @@ class Renderer:
             self._damage_overlay.fill((125, 18, 12, alpha))
             self.screen.blit(self._damage_overlay, (0, 0))
             self._damage_flash = max(0.0, self._damage_flash - dt)
-        dx, dy = self.shake.offset()
-        if dx or dy:
-            self.screen.scroll(dx, dy)
-            edge = max(abs(dx), abs(dy))
-            if dy > 0:
-                pygame.draw.rect(self.screen, (16, 13, 10), (0, 0, self.W, edge))
-            elif dy < 0:
-                pygame.draw.rect(self.screen, (16, 13, 10), (0, self.H-edge, self.W, edge))
-            if dx > 0:
-                pygame.draw.rect(self.screen, (16, 13, 10), (0, 0, edge, self.H))
-            elif dx < 0:
-                pygame.draw.rect(self.screen, (16, 13, 10), (self.W-edge, 0, edge, self.H))
         # Flashlight state no longer applies a full-screen darkness overlay.
         # Ambient world lighting stays consistent; only the directional beam
         # is toggled in VisualEnhancement.apply_lighting().
@@ -572,10 +562,55 @@ class Renderer:
         elif flash <= 0.0:
             self._lightning_strike = None
 
+        # Camera shake: the ONE place the temporary view offset is applied.
+        # Everything above is the composed world view (terrain, pond, props,
+        # actors, particles, lighting, rain and the world-anchored bolt), so
+        # it all moves together as a single rigid image.  Screen-space UI
+        # (debug overlay below, then the HUD/menus drawn by the caller)
+        # comes after and never shakes.
+        self._apply_world_shake(flash)
+
         if self.show_debug:
             self._draw_debug()
 
 
+
+    # ------------------------------------------------------------------
+    _SHAKE_BAR = (16, 13, 10)
+
+    def _apply_world_shake(self, flash: float = 0.0) -> None:
+        """Translate the finished world frame by the shake offset, exactly once.
+
+        This is a pure pixel translation of the composed frame: no camera
+        field, world coordinate, collision position or per-object draw call is
+        involved, so every object keeps its exact position relative to every
+        other one and the view returns to rest when the offset is (0, 0).
+        """
+        dx, dy = self.shake.offset()
+        self.last_shake_offset = (dx, dy)
+        if not (dx or dy):
+            return
+        W, H = self.W, self.H
+        dx = max(-(W - 1), min(W - 1, dx))
+        dy = max(-(H - 1), min(H - 1, dy))
+        self.screen.scroll(dx, dy)
+        # Fill only the strip the translation uncovered, one axis at a time.
+        # While a lightning flash is up it covers the whole frame, so the strip
+        # gets the same flash blend and does not read as a dark border.
+        bar = self._SHAKE_BAR
+        if flash > 0.02:
+            a = max(0, min(225, int(18 + 205 * flash))) / 255.0
+            tint = (205, 222, 245)
+            bar = tuple(int(round(b * (1.0 - a) + t * a))
+                        for b, t in zip(bar, tint))
+        if dy > 0:
+            self.screen.fill(bar, (0, 0, W, dy))
+        elif dy < 0:
+            self.screen.fill(bar, (0, H + dy, W, -dy))
+        if dx > 0:
+            self.screen.fill(bar, (0, 0, dx, H))
+        elif dx < 0:
+            self.screen.fill(bar, (W + dx, 0, -dx, H))
 
     # ------------------------------------------------------------------
     def _draw_debug(self) -> None:
