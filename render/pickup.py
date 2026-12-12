@@ -17,7 +17,10 @@ class PickupRenderer:
 
     def draw_pickup(self, p) -> None:
         r = self.r
-        spr = scale_sprite(r.assets.spr[p.ptype], r._scaled_cache, r.cam.zoom)
+        # Pickup art lives in its own namespace so item ids cannot shadow
+        # terrain sprites such as the pond's ``water`` diamond.
+        spr = scale_sprite(r.assets.spr[f"pickup_{p.ptype}"],
+                           r._scaled_cache, r.cam.zoom)
         cam = r.cam
         cx, cy = cam.iso_to_screen(p.x, p.y, getattr(p, "z", 0.0))
         bob = math.sin(p.bob * 3.0) * 3 * cam.zoom

@@ -80,6 +80,11 @@ T_BRIDGE = 4
 T_LILY = 5
 T_ROCK = 6         # water edge / rock ledge
 
+# Pond surface palette. The water body is drawn as one flat-coloured,
+# seam-free isometric surface by the environment renderer.
+WATER_COLOR = (52, 120, 132)
+WATER_EDGE_COLOR = (44, 96, 110)
+
 # Obstacle classes (grid collision)
 BLOCK_NONE = 0
 BLOCK_SOLID = 1
