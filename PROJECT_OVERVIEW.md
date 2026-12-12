@@ -32,7 +32,7 @@ full-screen post-processing were removed and are not part of the runtime.
 | Map | Seeded 96 × 96-tile forest, 96 × 96 tiles |
 | Rendering | Direct Pygame software rendering; no shader/GL dependency |
 | Game mode | Single-player endless survival |
-| Tests | `201 passed, 538 subtests passed` with `pytest -q` |
+| Tests | `207 passed, 571 subtests passed` with `pytest -q` |
 | Art / audio | 100% procedural, generated at startup |
 
 ---
@@ -275,6 +275,6 @@ has been exercised in the development environment on Windows 11.
 
 ---
 
-*Verification note: the 201-test result and smoke test were produced from the
+*Verification note: the 207-test result and smoke test were produced from the
 current working tree on 11 Dec 2026. Hardware-specific FPS remains a target,
 not a guarantee.*
