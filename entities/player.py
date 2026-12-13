@@ -116,8 +116,11 @@ class Player(Entity):
     # ------------------------------------------------------------------
     def set_aim(self, dirx: float, diry: float) -> None:
         self.aim = (dirx, diry)
-        if abs(dirx) > 0.04:
-            self._facing_target = -1.0 if dirx < 0 else 1.0
+        # Left/right is judged on screen (isometric x is world x - y), so the
+        # body and the torch arm face the same side as the flashlight beam.
+        screen_dx = dirx - diry
+        if abs(screen_dx) > 0.04:
+            self._facing_target = -1.0 if screen_dx < 0 else 1.0
         # Facing is eased in update() so aim changes do not snap the sprite.
 
     def apply_movement(self, mv: Tuple[float, float], running: bool,

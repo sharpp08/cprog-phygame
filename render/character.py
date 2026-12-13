@@ -9,6 +9,7 @@ from __future__ import annotations
 import pygame
 
 import config
+from render.flashlight_hand import FlashlightHand
 from render.renderers import flip_frame, scale_sprite, shadow_blit, white_flash
 
 
@@ -17,6 +18,7 @@ class CharacterRenderer:
 
     def __init__(self, renderer) -> None:
         self.r = renderer
+        self.flashlight_hand = FlashlightHand()
 
     # ------------------------------------------------------------------
     def draw_player(self, p) -> None:
@@ -31,11 +33,20 @@ class CharacterRenderer:
              float(getattr(p, "_shoot_flash", 0.0)) > 0.0)
         )
 
+        hand = self.flashlight_hand
+        hand.update(r.time, bool(getattr(p, "flashlight_on", True)),
+                    weapon_action or p.anim_state == "dead")
+
         def frame_for(state, frame_index):
             if weapon_action or state in ("shoot", "reload"):
                 state = "idle"
                 frame_index = 0
             frames = r.assets.player_frames(state)
+            if not weapon_action:
+                lit = hand.frame(frames, state, frame_index, p.aim,
+                                 p.facing, cam.zoom)
+                if lit is not None:
+                    return lit
             frame = scale_sprite(frames[frame_index % len(frames)],
                                  r._scaled_cache, cam.zoom)
             if p.facing < 0:
