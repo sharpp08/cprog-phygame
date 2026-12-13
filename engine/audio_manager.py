@@ -1,8 +1,8 @@
 """Procedural audio manager.
 
-Sound effects and in-game music are synthesised at startup with numpy. The main
-menu plays a recorded track (``assets/audio/main_menu.ogg``) and falls back to a
-synthesised pad if that file cannot be loaded.
+Sound effects are synthesised at startup with numpy. The main menu and gameplay
+play recorded tracks from ``assets/audio`` and fall back to synthesised pads if
+those files cannot be loaded.
 Volumes are fully adjustable; loops are managed so they never retrigger.
 """
 from __future__ import annotations
@@ -17,6 +17,7 @@ import config
 
 MENU_MUSIC_PATH = (Path(__file__).resolve().parent.parent
                    / "assets" / "audio" / "main_menu.ogg")
+GAMEPLAY_MUSIC_PATH = MENU_MUSIC_PATH.with_name("gameplay.ogg")
 
 
 def _f32_to_sound(arr: np.ndarray, volume: float = 1.0) -> Optional[pygame.mixer.Sound]:
@@ -364,10 +365,15 @@ class AudioManager:
         except (OSError, pygame.error):
             self.music["menu"] = _f32_to_sound(
                 pad(8, [220, 262, 196, 174], 2.0), self.music_vol)
-        self.music["ambient"] = _f32_to_sound(pad(12, [147, 165, 196, 147],
-                                                  3.0), self.music_vol)
-        self.music["combat"] = _f32_to_sound(pad(6, [98, 98, 110, 82], 1.2),
-                                              self.music_vol)
+        try:
+            # One track for exploring and combat, so a fight never restarts it.
+            track = pygame.mixer.Sound(str(GAMEPLAY_MUSIC_PATH))
+            self.music["ambient"] = self.music["combat"] = track
+        except (OSError, pygame.error):
+            self.music["ambient"] = _f32_to_sound(pad(12, [147, 165, 196, 147],
+                                                      3.0), self.music_vol)
+            self.music["combat"] = _f32_to_sound(pad(6, [98, 98, 110, 82], 1.2),
+                                                  self.music_vol)
 
     # ------------------------------------------------------------------
     # ------------------------------------------------------------------
@@ -493,6 +499,9 @@ class AudioManager:
         if not self._ready or name not in self.music:
             return
         if self.playing_music == name:
+            return
+        if self.music.get(name) is self._music_sound:
+            self.playing_music = name  # same track: keep it playing
             return
         if self._music_sound is not None:
             self._music_sound.stop()
