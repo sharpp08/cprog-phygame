@@ -84,8 +84,8 @@ class VisualEnhancement:
         # Push the unlit environment much closer to black. The radial player
         # light and flashlight beam subtract from this stronger mask, preserving
         # visibility only around nearby light sources.
-        # At NIGHT_DARKNESS=0.80 the overlay is approximately 225/255.
-        alpha = max(0, min(235, int(205 + darkness * 25 + quality_bias)))
+        # At NIGHT_DARKNESS=0.80 the overlay is approximately 240/255.
+        alpha = max(0, min(245, int(220 + darkness * 25 + quality_bias)))
         self._shade.fill((1, 2, 6, alpha))
         # The distant, unseen world loses detail gradually instead of ending
         # at a harsh black cutoff. The immediate player area stays crisp.
