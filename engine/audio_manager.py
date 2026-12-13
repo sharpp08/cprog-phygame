@@ -1,8 +1,8 @@
 """Procedural audio manager.
 
-Sound effects are synthesised at startup with numpy. The main menu and gameplay
-play recorded tracks from ``assets/audio`` and fall back to synthesised pads if
-those files cannot be loaded.
+The menu music, gameplay music, pistol shot and pistol reload are recorded files
+from ``assets/audio``; the other sounds are synthesised at startup with numpy.
+A synthesised version is used if a recorded file cannot be loaded.
 Volumes are fully adjustable; loops are managed so they never retrigger.
 """
 from __future__ import annotations
@@ -18,6 +18,8 @@ import config
 MENU_MUSIC_PATH = (Path(__file__).resolve().parent.parent
                    / "assets" / "audio" / "main_menu.ogg")
 GAMEPLAY_MUSIC_PATH = MENU_MUSIC_PATH.with_name("gameplay.ogg")
+PISTOL_SHOT_PATH = MENU_MUSIC_PATH.with_name("pistol_shot.ogg")
+PISTOL_RELOAD_PATH = MENU_MUSIC_PATH.with_name("pistol_reload.ogg")
 
 
 def _f32_to_sound(arr: np.ndarray, volume: float = 1.0) -> Optional[pygame.mixer.Sound]:
@@ -94,6 +96,11 @@ class AudioManager:
             sig = burst * 1.4 + tone
             self.sfx[name] = _f32_to_sound(sig / np.max(np.abs(sig)) * 0.9)
 
+        try:
+            self.sfx["shot_pistol"] = pygame.mixer.Sound(str(PISTOL_SHOT_PATH))
+        except (OSError, pygame.error):
+            pass  # keep the synthesised shot
+
         n = int(r * 0.5)
         c1 = self._decay(int(r * 0.12), 40)
         click = np.concatenate([
@@ -109,6 +116,10 @@ class AudioManager:
             click = click[:n]
         self.sfx["reload"] = _f32_to_sound(
             click / max(1, np.max(np.abs(click))))
+        try:
+            self.sfx["reload_pistol"] = pygame.mixer.Sound(str(PISTOL_RELOAD_PATH))
+        except (OSError, pygame.error):
+            pass  # play_reload falls back to the synthesised click
 
         n = int(r * 0.18)
         t = np.arange(n) / r
@@ -494,6 +505,11 @@ class AudioManager:
         s = self.sfx[name]
         s.set_volume(self.sfx_vol * self.master)
         s.play()
+
+    def play_reload(self, weapon_kind: str) -> None:
+        """Play the weapon's own reload sound, or the generic click."""
+        name = f"reload_{weapon_kind}"
+        self.play(name if name in self.sfx else "reload")
 
     def play_music(self, name: str, loop: bool = True) -> None:
         if not self._ready or name not in self.music:

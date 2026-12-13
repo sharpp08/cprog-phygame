@@ -24,7 +24,7 @@ class CombatSystem:
             if w.is_empty():
                 if w.start_reload():
                     if audio:
-                        audio.play("reload")
+                        audio.play_reload(w.kind)
             return False
         # spawn pellets from just in front of the player
         ox = player.x + aim_dir[0] * 0.6

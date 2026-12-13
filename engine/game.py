@@ -823,7 +823,7 @@ class Game:
         # reload
         w = player.weapon
         if k[pygame.K_r] and w.start_reload():
-            self.audio.play("reload")
+            self.audio.play_reload(w.kind)
         # firing
         auto = w.fire_mode == "auto"
         if self.input.mouse_down and (auto or self.input.mouse_pressed):
@@ -836,7 +836,7 @@ class Game:
                     1.6 * w.noise_multiplier)
         elif self.input.mouse_pressed and w.is_empty():
             if w.start_reload():
-                self.audio.play("reload")
+                self.audio.play_reload(w.kind)
         # Weather masks hearing and visibility for this simulation step.
         self.wm.controller.rain_amount = (
             self.renderer.weather.rain_amount if self.renderer else 0.0)
