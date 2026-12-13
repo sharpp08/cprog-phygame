@@ -542,6 +542,8 @@ class Game:
             steps += 1
         if prof.enabled:
             prof.record("simulation")
+        if self.state != "playing":
+            self.audio.set_walking(0.0)  # silent while paused or in menus
         if self.state == "menu":
             # Menu animations run on real frame time, not the fixed step.
             self.dt = max(frame_dt, 1e-4)
@@ -805,8 +807,13 @@ class Game:
                               speed_scale=0.52 if crouching else 1.0)
         player.update(dt)
         player.z = self.wm.world.height_at(player.x, player.y) * config.TERRAIN_HEIGHT_SCALE
+        # Walking and crouching use the looping recording; running keeps the
+        # per-step footfalls.
+        walking = player.moving and not player.running
+        self.audio.set_walking((0.45 if crouching else 1.0) if walking else 0.0)
         if player.footstep_sound:
-            self.audio.play("footstep_run" if player.running else ("footstep_crouch" if crouching else "footstep_walk"))
+            if player.running or not self.audio.has_walk_loop:
+                self.audio.play("footstep_run" if player.running else ("footstep_crouch" if crouching else "footstep_walk"))
             if self.wm.controller:
                 self.wm.controller.emit_noise(
                     player.x, player.y,

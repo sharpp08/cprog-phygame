@@ -1,8 +1,8 @@
 """Procedural audio manager.
 
-The menu and gameplay music, weapon shot and reload sounds and thunder are
-recorded files from ``assets/audio``; the other sounds are synthesised at startup
-with numpy.
+The menu and gameplay music, weapon shot and reload sounds, thunder and walking
+loop are recorded files from ``assets/audio``; the other sounds are synthesised
+at startup with numpy.
 A synthesised version is used if a recorded file cannot be loaded.
 Volumes are fully adjustable; loops are managed so they never retrigger.
 """
@@ -27,6 +27,7 @@ RIFLE_SHOT_PATH = MENU_MUSIC_PATH.with_name("rifle_shot.ogg")
 RIFLE_RELOAD_PATH = MENU_MUSIC_PATH.with_name("rifle_reload.ogg")
 THUNDER_NEAR_PATH = MENU_MUSIC_PATH.with_name("thunder_near.ogg")
 THUNDER_FAR_PATH = MENU_MUSIC_PATH.with_name("thunder_far.ogg")
+WALK_LOOP_PATH = MENU_MUSIC_PATH.with_name("walk_loop.ogg")
 
 
 def _f32_to_sound(arr: np.ndarray, volume: float = 1.0) -> Optional[pygame.mixer.Sound]:
@@ -51,6 +52,8 @@ class AudioManager:
         self._ready = False
         self._rain = None
         self._rain_level = 0.0
+        self._walk = None
+        self._walking = False
         self._wind = None
         self._wind_level = 0.0
         self._thunder_channel = None
@@ -68,6 +71,10 @@ class AudioManager:
             self._thunder_channel = pygame.mixer.Channel(0)
             self._gen_sfx()
             self._gen_music()
+            try:
+                self._walk = pygame.mixer.Sound(str(WALK_LOOP_PATH))
+            except (OSError, pygame.error):
+                self._walk = None  # per-step synthesised footsteps are used
             self._ready = True
         except Exception:
             self._ready = False
@@ -452,8 +459,28 @@ class AudioManager:
             self._wind.stop()
         self._wind_level = 0.0
 
+    @property
+    def has_walk_loop(self) -> bool:
+        return self._ready and self._walk is not None
+
+    def set_walking(self, level: float) -> None:
+        """Loop the walking recording at ``level`` (0..1); 0 fades it out."""
+        if not self.has_walk_loop:
+            return
+        level = max(0.0, min(1.0, level))
+        if level <= 0.0:
+            if self._walking:
+                self._walk.fadeout(150)
+                self._walking = False
+            return
+        self._walk.set_volume(level * self.sfx_vol * self.master)
+        if not self._walking or self._walk.get_num_channels() == 0:
+            self._walk.play(loops=-1, fade_ms=80)
+            self._walking = True
+
     def stop_weather(self) -> None:
-        """Stop the storm ambience beds when leaving the world/scene."""
+        """Stop the looping world sounds when leaving the world/scene."""
+        self.set_walking(0.0)
         self.stop_rain()
         self.stop_wind()
         if self._thunder_channel is not None and self._thunder_channel.get_busy():
