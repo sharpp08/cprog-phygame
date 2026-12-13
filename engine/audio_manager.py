@@ -1,6 +1,6 @@
 """Procedural audio manager.
 
-The menu music, gameplay music, pistol shot and pistol reload are recorded files
+The menu and gameplay music, pistol sounds and shotgun sounds are recorded files
 from ``assets/audio``; the other sounds are synthesised at startup with numpy.
 A synthesised version is used if a recorded file cannot be loaded.
 Volumes are fully adjustable; loops are managed so they never retrigger.
@@ -19,7 +19,9 @@ MENU_MUSIC_PATH = (Path(__file__).resolve().parent.parent
                    / "assets" / "audio" / "main_menu.ogg")
 GAMEPLAY_MUSIC_PATH = MENU_MUSIC_PATH.with_name("gameplay.ogg")
 PISTOL_SHOT_PATH = MENU_MUSIC_PATH.with_name("pistol_shot.ogg")
+SHOTGUN_SHOT_PATH = MENU_MUSIC_PATH.with_name("shotgun_shot.ogg")
 PISTOL_RELOAD_PATH = MENU_MUSIC_PATH.with_name("pistol_reload.ogg")
+SHOTGUN_RELOAD_PATH = MENU_MUSIC_PATH.with_name("shotgun_reload.ogg")
 
 
 def _f32_to_sound(arr: np.ndarray, volume: float = 1.0) -> Optional[pygame.mixer.Sound]:
@@ -96,10 +98,12 @@ class AudioManager:
             sig = burst * 1.4 + tone
             self.sfx[name] = _f32_to_sound(sig / np.max(np.abs(sig)) * 0.9)
 
-        try:
-            self.sfx["shot_pistol"] = pygame.mixer.Sound(str(PISTOL_SHOT_PATH))
-        except (OSError, pygame.error):
-            pass  # keep the synthesised shot
+        for name, path in (("shot_pistol", PISTOL_SHOT_PATH),
+                           ("shot_shotgun", SHOTGUN_SHOT_PATH)):
+            try:
+                self.sfx[name] = pygame.mixer.Sound(str(path))
+            except (OSError, pygame.error):
+                pass  # keep the synthesised shot
 
         n = int(r * 0.5)
         c1 = self._decay(int(r * 0.12), 40)
@@ -116,10 +120,12 @@ class AudioManager:
             click = click[:n]
         self.sfx["reload"] = _f32_to_sound(
             click / max(1, np.max(np.abs(click))))
-        try:
-            self.sfx["reload_pistol"] = pygame.mixer.Sound(str(PISTOL_RELOAD_PATH))
-        except (OSError, pygame.error):
-            pass  # play_reload falls back to the synthesised click
+        for name, path in (("reload_pistol", PISTOL_RELOAD_PATH),
+                           ("reload_shotgun", SHOTGUN_RELOAD_PATH)):
+            try:
+                self.sfx[name] = pygame.mixer.Sound(str(path))
+            except (OSError, pygame.error):
+                pass  # play_reload falls back to the synthesised click
 
         n = int(r * 0.18)
         t = np.arange(n) / r
