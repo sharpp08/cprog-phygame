@@ -6,6 +6,8 @@
 **WHEN THE WOODS BLEED** is an in-development, single-player isometric survival-horror shooter built with Python and Pygame-ce. Explore a hostile forest, scavenge supplies, fight increasingly dangerous infected, and survive endless waves. The run ends only when the player dies.
 
 > **Development status:** Active development. Features documented here reflect the current project implementation; balance, assets, and controls may change as development continues.
+>
+> **Latest documented update:** December 13, 2026 — render-only thunderclap camera shake and regression-test status. See [Latest Update and Known Issues](#latest-update-and-known-issues).
 
 ---
 
@@ -248,11 +250,37 @@ The renderer combines cached procedural assets with atmospheric effects designed
 - Cached fog and ground mist, fireflies, rain, lightning, and lightweight Pygame overlays.
 - Animated water ripples, waterfall mist, leaves, dust, embers, and foliage movement.
 - Dynamic weather including mist, rain, wind gusts, lightning, and synthesized thunder.
-- Camera shake and visual/audio tension effects during horror events.
+- Thunderstorm camera shake applied as one rigid, whole-pixel translation to the composed world frame; world coordinates and screen-space HUD placement are not modified.
 - Quality presets that scale visual effects for different hardware.
 - Direct software rendering without GLSL, OpenGL, ModernGL, or full-screen post-processing.
 
 The HUD is rendered after the cinematic scene effects so that gameplay information remains readable.
+
+## Latest Update and Known Issues
+
+### Thunderclap camera-shake correction
+
+The December 12, 2026 update (`a289567`) corrected the camera-shake composition:
+
+- The renderer applies shake once to the completed world image, after world-anchored layers (including lightning) have been drawn and before screen-space UI.
+- The translation uses whole-pixel offsets so the world moves together rather than individual world objects being displaced independently.
+- Exposed edge strips are filled per axis to avoid covering valid rows or columns.
+- The shake envelope respects its configured duration, returns exactly to zero at rest, and resets when gameplay is not active.
+- Camera projection, object renderers, world positions, and collision data are not changed by the shake effect.
+- The HUD and menus remain in screen space and do not shake.
+
+### Current validation
+
+On December 13, 2026, the local test run reported **222 passed**. The run also emitted 72 deprecation warnings from the use of `pygame.image.tostring` in graphics tests; these were warnings, not test failures.
+
+### Known visual regressions
+
+The following issues were reported after the latest update and are **not yet confirmed fixed**:
+
+- Pond/water rendering is not displaying correctly.
+- The intended dark environmental lighting/ambient forest brightness effect is missing.
+
+Do not treat either issue as resolved based only on passing automated tests. Both require a visual in-game verification after their fixes.
 
 ## Technology and Project Structure
 
