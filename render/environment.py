@@ -102,8 +102,8 @@ class EnvironmentRenderer:
                 else:
                     spr = assets.tile("grass", variant=world.grass_var[ty][tx])
                 spr = scale_sprite(spr, r._scaled_cache, cam.zoom * 1.025)
-                r.screen.blit(spr, (x - spr.get_width() / 2,
-                                    y - spr.get_height() / 2))
+                r.screen.blit(spr, (x - spr.get_width() // 2,
+                                    y - spr.get_height() // 2))
 
     # ------------------------------------------------------------------
     def _draw_water(self, world, minx, miny, maxx, maxy) -> None:
@@ -146,8 +146,8 @@ class EnvironmentRenderer:
             top, bottom = min(ay, by, cy, dy), max(ay, by, cy, dy)
             if right < -2 or left > r.W + 2 or bottom < -2 or top > r.H + 2:
                 continue
-            midx = (left + right) * 0.5
-            midy = (top + bottom) * 0.5
+            midx = (left + right) // 2
+            midy = (top + bottom) // 2
             pygame.draw.polygon(screen, color, (
                 (midx, top - 1.0),
                 (right + 1.0, midy),
@@ -240,7 +240,7 @@ class EnvironmentRenderer:
         lily = r.assets.spr.get("lily")
         if lily is not None:
             lily_spr = scale_sprite(lily, r._scaled_cache, zoom * 1.025)
-            lw, lh = lily_spr.get_width() / 2, lily_spr.get_height() / 2
+            lw, lh = lily_spr.get_width() // 2, lily_spr.get_height() // 2
             for tx, ty in world.lily_tiles:
                 if tx < minx or tx > maxx or ty < miny or ty > maxy:
                     continue
@@ -265,5 +265,5 @@ class EnvironmentRenderer:
             x, y = cam.iso_to_screen(tx + 0.5, ty + 0.5, water_z)
             if x < -40 or x > r.W + 40 or y < -40 or y > r.H + 40:
                 continue
-            screen.blit(bridge_spr, (x - bridge_spr.get_width() / 2,
-                                     y - bridge_spr.get_height() / 2))
+            screen.blit(bridge_spr, (x - bridge_spr.get_width() // 2,
+                                     y - bridge_spr.get_height() // 2))

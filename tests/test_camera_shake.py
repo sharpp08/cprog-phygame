@@ -7,6 +7,7 @@ world coordinates, accumulate between frames, or follow the HUD.
 """
 from __future__ import annotations
 
+import math
 import os
 import sys
 import unittest
@@ -298,6 +299,172 @@ class TestRendererShakeIntegration(unittest.TestCase):
         self.assertEqual(r.shake.offset(), (0, 0))
         self.assertEqual((r.shake.dx, r.shake.dy), (0.0, 0.0))
         self.assertEqual((cam.render_dx, cam.render_dy), (0.0, 0.0))
+
+
+class TestStaticWorldStability(unittest.TestCase):
+    """Regressions for props twitching even with the camera shake idle."""
+
+    @classmethod
+    def setUpClass(cls):
+        pygame.init()
+        from engine.asset_manager import AssetManager
+        from world.map_generator import build_world
+
+        cls.screen = pygame.display.set_mode(
+            (config.WINDOW_W, config.WINDOW_H))
+        cls.world = build_world(seed=42)
+        cls.assets = AssetManager()
+        cls.assets.build()
+
+    @classmethod
+    def tearDownClass(cls):
+        pygame.quit()
+
+    def setUp(self):
+        from engine.particles import ParticleSystem
+        from engine.renderer import Renderer
+
+        cx, cy = self.world.pond_center
+        self.cam = Camera(config.WINDOW_W, config.WINDOW_H)
+        self.cam.set_target(cx, cy)
+        self.cam.clamp(0, 0, self.world.W, self.world.H)
+        self.r = Renderer(self.screen, self.cam, self.assets,
+                          ParticleSystem())
+
+    def _tree(self):
+        return next(o for o in self.world.obstacles if o.kind == "tree")
+
+    def _sprite_layer(self, obstacle):
+        """Draw one obstacle (without its separate shadow) on a clear layer."""
+        from unittest import mock
+
+        self.cam.snap(obstacle.x, obstacle.y)
+        layer = pygame.Surface((self.r.W, self.r.H), pygame.SRCALPHA)
+        real, self.r.screen = self.r.screen, layer
+        try:
+            with mock.patch("render.obstacle.shadow_blit"):
+                self.r.obstacle_renderer.draw_obstacle(obstacle)
+        finally:
+            self.r.screen = real
+        return layer
+
+    def test_static_objects_keep_their_spacing_while_camera_glides(self):
+        """With shake off, sub-pixel camera motion must move every static
+        anchor by the same whole number of pixels."""
+        static = self.world.obstacles[::7]
+        fx, fy = self.cam.fx, self.cam.fy
+        for zoom in (0.6, 0.85, 1.15, 1.8):
+            self.cam.set_zoom(zoom)
+            spacing = None
+            for step in range(120):
+                self.cam.snap(fx + step * 0.0137, fy + step * 0.0049)
+                points = [self.cam.iso_to_screen(o.x, o.y, o.z)
+                          for o in static]
+                for value in points[0]:
+                    self.assertIsInstance(value, int)
+                now = [(x - points[0][0], y - points[0][1])
+                       for x, y in points]
+                spacing = spacing or now
+                self.assertEqual(now, spacing, f"zoom {zoom}, step {step}")
+
+    def test_static_props_render_identically_under_storm_wind(self):
+        self.r.weather.gust = 1.0
+        for kind in ("rock", "cabin", "ruin", "shrine"):
+            found = [o for o in self.world.obstacles if o.kind == kind]
+            if not found:
+                continue
+            frames = set()
+            for _ in range(120):
+                self.r.advance_wind(1 / 60)
+                layer = self._sprite_layer(found[0])
+                frames.add(pygame.image.tobytes(layer, "RGBA"))
+            self.assertEqual(len(frames), 1, f"{kind} moved in the wind")
+
+    def test_vegetation_sways_but_its_foot_and_shadow_stay_planted(self):
+        self.r.weather.gust = 1.0
+        self.r.weather.wind = 0.4
+        tree = self._tree()
+        feet, canopies = set(), set()
+        for frame in range(400):
+            if frame % 100 == 99:
+                self.r.weather.wind_dir *= -1.0
+            self.r.advance_wind(1 / 60)
+            layer = self._sprite_layer(tree)
+            box = layer.get_bounding_rect()
+            split = box.bottom - int(box.height * 0.14)
+            feet.add(pygame.image.tobytes(layer.subsurface(
+                (0, split, self.r.W, box.bottom - split)), "RGBA"))
+            canopies.add(pygame.image.tobytes(layer.subsurface(
+                (0, box.top, self.r.W, box.height // 2)), "RGBA"))
+        self.assertEqual(len(feet), 1, "trunk foot / ground shadow moved")
+        self.assertGreater(len(canopies), 3, "wind sway was lost")
+
+    def test_sway_does_not_speed_up_with_play_time(self):
+        """``sin(time * speed)`` jittered harder the longer a run lasted."""
+        dt = 1 / 60
+        self.r.time = 3600.0
+        for frame in range(600):
+            self.r.weather.gust = 0.5 + 0.5 * math.sin(frame * 0.05)
+            before = self.r.sway_phase
+            self.r.time += dt
+            self.r.advance_wind(dt)
+            step = (self.r.sway_phase - before) % math.tau
+            self.assertLessEqual(step, dt * (1.15 + 0.95) + 1e-9)
+
+    def test_wind_reversal_eases_instead_of_snapping(self):
+        self.r.weather.wind_dir = -1.0
+        previous = self.r.wind_lean_dir
+        for _ in range(180):
+            self.r.advance_wind(1 / 60)
+            self.assertLess(abs(self.r.wind_lean_dir - previous), 0.1)
+            previous = self.r.wind_lean_dir
+        self.assertLess(self.r.wind_lean_dir, -0.9)
+
+    def test_shake_offset_is_never_accumulated_on_screen(self):
+        """Each displayed frame is the world layer moved by that frame's
+        offset alone, whatever was shown before it."""
+        for dx, dy in ((6, -4), (6, -4), (-3, 5), (0, 0)):
+            self.r.shake.offset = lambda dx=dx, dy=dy: (dx, dy)
+            self.r.render_frame(self.world, None, [], [], [], 0.0)
+            layer = self.r._world_surface
+            for x, y in ((200, 150), (640, 360), (900, 500)):
+                self.assertEqual(self.screen.get_at((x + dx, y + dy)),
+                                 layer.get_at((x, y)))
+
+    def test_hud_is_identical_with_and_without_shake(self):
+        from entities.player import Player
+        from systems.progression import Progression
+        from ui.hud import HUD
+
+        player = Player(*self.world.pond_center)
+        frames = []
+        for offset in ((0, 0), (9, -7)):
+            self.r.shake.offset = lambda offset=offset: offset
+            self.r.render_frame(self.world, player, [], [], [], 0.0)
+            canvas = pygame.Surface((self.r.W, self.r.H))
+            HUD(self.r.W, self.r.H).draw(canvas, player, Progression(),
+                                         dt=1 / 60)
+            frames.append(pygame.image.tobytes(canvas, "RGB"))
+        self.assertEqual(frames[0], frames[1])
+
+    def test_thunderstorm_still_flashes_thunders_and_shakes(self):
+        from entities.player import Player
+
+        player = Player(*self.world.pond_center)
+        flashed = shook = False
+        for _ in range(60 * 40):
+            event = self.r.tick_weather(1 / 60, self.world, player=player,
+                                        near_pond=True)
+            flashed = flashed or event == "lightning"
+            shook = shook or self.r.shake.offset() != (0, 0)
+            if flashed and shook and self.r.weather.thunder_count:
+                break
+        self.assertTrue(flashed)
+        self.assertTrue(shook)
+        self.assertGreater(self.r.weather.thunder_count, 0)
+        self.assertGreater(self.r.weather.rain_amount, 0.8)
+        self.r.render_frame(self.world, player, [], [], [], 1 / 60)
+        self.assertGreater(len(self.r._rain), 0)
 
 
 if __name__ == "__main__":

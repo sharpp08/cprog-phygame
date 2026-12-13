@@ -8,6 +8,10 @@ import pygame
 import config
 from render.renderers import scale_sprite, shadow_blit
 
+# Fraction of a vegetation sprite's height where the trunk meets the ground;
+# rows below it never move in the wind.
+SWAY_FOOT = 0.84
+
 
 class ObstacleRenderer:
     """Draws world obstacles with tree-sway, contact shadows and Z offsets."""
@@ -28,47 +32,36 @@ class ObstacleRenderer:
                 width = max(2, int(7 * scale))
                 angle = ((o.variant * 37 + int(o.x * 13 + o.y * 7)) % 55) - 27
                 radians = math.radians(angle)
-                dx = math.cos(radians) * length * 0.5
-                dy = math.sin(radians) * length * 0.5
+                dx = round(math.cos(radians) * length * 0.5)
+                dy = round(math.sin(radians) * length * 0.5)
                 pygame.draw.line(r.screen, (54, 43, 31),
                                  (int(cx - dx), int(cy - dy)),
                                  (int(cx + dx), int(cy + dy)), width + 2)
                 pygame.draw.line(r.screen, (103, 76, 48),
-                                 (int(cx - dx * 0.82), int(cy - dy * 0.82)),
-                                 (int(cx + dx * 0.82), int(cy + dy * 0.82)), width)
+                                 (cx - round(dx * 0.82), cy - round(dy * 0.82)),
+                                 (cx + round(dx * 0.82), cy + round(dy * 0.82)), width)
                 pygame.draw.circle(r.screen, (126, 94, 60),
                                    (int(cx + dx), int(cy + dy)), max(2, width // 2))
             else:
                 for arm in range(3):
                     angle = (o.variant * 41 + arm * 57) * math.pi / 180.0
-                    ex = cx + math.cos(angle) * (8 + arm * 3) * scale
-                    ey = cy + math.sin(angle) * (4 + arm) * scale
+                    ex = cx + round(math.cos(angle) * (8 + arm * 3) * scale)
+                    ey = cy + round(math.sin(angle) * (4 + arm) * scale)
                     pygame.draw.line(r.screen, (76, 67, 48),
                                      (int(cx), int(cy)), (int(ex), int(ey)),
                                      max(1, int(2 * scale)))
             return
         spr = scale_sprite(r.assets.sprite(o.kind, o.variant),
                            r._scaled_cache, r.cam.zoom * o.scale)
-        lean = 0
+        angle_step = 0
         if o.kind in ("tree", "bush") and r.quality >= 1:
-            weather = getattr(r, "weather", None)
-            gust = getattr(weather, "gust", 0.0) if weather else 0.0
-            energy = getattr(weather, "wind_effect", 0.0) if weather else 0.0
-            energy = min(1.0, energy + gust * 0.45)
+            gust = r.weather.gust
+            energy = r.wind_energy()
             amp = 1.25 + (4.6 if o.kind == "tree" else 2.2) * energy
-            speed = 1.15 + 0.95 * energy
-            sway = int(round(math.sin(
-                r.time * speed + o.x * 0.63 + o.y * 0.41) * amp))
-            if sway:
-                moved = r._tree_sway_cache.get((id(spr), sway))
-                if moved is None:
-                    moved = pygame.transform.rotate(spr, sway * 1.15)
-                    r._tree_sway_cache[(id(spr), sway)] = moved
-                spr = moved
-            if gust > 0.05:
-                wind_dir = getattr(weather, "wind_dir", 1.0) if weather else 1.0
-                lean = int(round(gust * wind_dir * energy
-                                 * (3.0 if o.kind == "tree" else 1.5)))
+            sway = math.sin(r.sway_phase + o.x * 0.63 + o.y * 0.41) * amp
+            lean = (gust * r.wind_lean_dir * energy
+                    * (2.0 if o.kind == "tree" else 1.0))
+            angle_step = int(round(sway - lean))
         cam = r.cam
         cx, cy = cam.iso_to_screen(o.x, o.y, 0.0)
         if cx < -160 or cx > r.W + 160 or cy < -180 or cy > r.H + 80:
@@ -78,6 +71,35 @@ class ObstacleRenderer:
             width = 30 if o.kind in ("rock", "tent") else (
                 64 if o.kind == "cabin" else 48)
             shadow_blit(r, o.x, o.y, width, 70, o.z)
-        oy = -o.z * config.SCALE_Z * cam.zoom
-        r.screen.blit(spr, (cx - spr.get_width() / 2 + lean,
-                             cy - spr.get_height() + oy + 8 * cam.zoom))
+        # Whole-pixel offsets from the (whole-pixel) anchor keep the sprite
+        # locked to the ground as the camera moves.
+        dx = -(spr.get_width() // 2)
+        dy = round(-o.z * config.SCALE_Z * cam.zoom + 8 * cam.zoom) - spr.get_height()
+        if angle_step:
+            spr, pad = self._swayed(spr, angle_step)
+            dx -= pad
+        r.screen.blit(spr, (cx + dx, cy + dy))
+
+    def _swayed(self, spr, angle_step: int):
+        """Return ``(surface, side_padding)``: ``spr`` bent by the wind.
+
+        Rows are slid sideways in proportion to their height above the foot
+        of the trunk.  Everything from the foot down (roots and the painted
+        ground shadow) is copied unmoved, so only the upper part sways.
+        """
+        cache = self.r._tree_sway_cache
+        key = (id(spr), angle_step)
+        entry = cache.get(key)
+        if entry is None:
+            slope = math.tan(math.radians(angle_step * 1.15))
+            w, h = spr.get_size()
+            foot = int(h * SWAY_FOOT)
+            pad = int(math.ceil(abs(slope) * foot)) + 1
+            bent = pygame.Surface((w + pad * 2, h), pygame.SRCALPHA)
+            for y in range(h):
+                shift = round(slope * max(0, foot - y))
+                bent.blit(spr, (pad - shift, y), (0, y, w, 1),
+                          special_flags=pygame.BLEND_RGBA_MAX)
+            entry = (bent, pad)
+            cache[key] = entry
+        return entry

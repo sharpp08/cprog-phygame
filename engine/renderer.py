@@ -63,7 +63,10 @@ class Renderer:
         # Bounded caches prevent transformed surfaces accumulating forever.
         self._shadow_cache = LRUCache(max_entries=128)
         self._scaled_cache = LRUCache(max_entries=512)
-        self._tree_sway_cache = LRUCache(max_entries=128)
+        self._tree_sway_cache = LRUCache(max_entries=256)
+        # Vegetation wind animation state (see ``advance_wind``).
+        self.sway_phase = 0.0
+        self.wind_lean_dir = 1.0
         self._flip_cache = LRUCache(max_entries=256)
         self._beacon_glow = pygame.Surface((48, 48), pygame.SRCALPHA)
         pygame.draw.circle(self._beacon_glow, (255, 210, 120, 110),
@@ -349,6 +352,23 @@ class Renderer:
             self.shake.add(1.2 + 5.8 * thunder.power,
                            0.32 + 0.45 * thunder.power)
         return ev
+
+    # ------------------------------------------------------------------
+    def wind_energy(self) -> float:
+        """0..1 energy driving how far and how fast vegetation sways."""
+        return min(1.0, self.weather.wind_effect + self.weather.gust * 0.45)
+
+    def advance_wind(self, dt: float) -> None:
+        """Integrate the vegetation sway phase and ease the lean direction.
+
+        The phase is accumulated: computing it as ``time * speed`` turns every
+        small change in wind speed into a jump that grows with play time.  The
+        lean direction is eased because ``weather.wind_dir`` flips instantly.
+        """
+        self.sway_phase = (self.sway_phase
+                           + dt * (1.15 + 0.95 * self.wind_energy())) % math.tau
+        self.wind_lean_dir += ((self.weather.wind_dir - self.wind_lean_dir)
+                               * min(1.0, dt * 1.5))
 
     # ------------------------------------------------------------------
     def _place_lightning_strike(self, world) -> None:
@@ -640,6 +660,7 @@ class Renderer:
            and never leaks into aiming / collision / the next frame.
         """
         self.time += dt
+        self.advance_wind(dt)
         if dt > 0:
             self._fps = self._fps * 0.9 + (1.0 / dt) * 0.1
         shake_dx, shake_dy = self.shake.offset()

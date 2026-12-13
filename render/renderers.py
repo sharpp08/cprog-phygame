@@ -72,8 +72,8 @@ def shadow_blit(renderer, x: float, y: float, size: float, alpha: int = 90,
         pygame.draw.ellipse(s, (0, 0, 0, alpha), s.get_rect())
         renderer._shadow_cache[key] = s
     cx, cy = renderer.cam.iso_to_screen(x, y, z)
-    renderer.screen.blit(s, (cx - s.get_width() / 2,
-                             cy - s.get_height() / 2 + 4 * zoom))
+    renderer.screen.blit(s, (cx - s.get_width() // 2,
+                             cy - s.get_height() // 2 + round(4 * zoom)))
 
 
 def white_flash(renderer, w: int, h: int, cx: int, cy: int, alpha: int) -> None:

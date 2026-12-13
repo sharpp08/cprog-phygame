@@ -116,7 +116,20 @@ class Camera:
 
     # -- aliases used by the renderer / game loop ---------------------
     def iso_to_screen(self, x: float, y: float, z: float = 0.0):
-        return self.world_to_screen(x, y, z)
+        """Whole-pixel projection used for drawing.
+
+        The camera origin and the world point are rounded *separately*, so
+        as the camera glides every static object steps by the same integer
+        amount.  Rounding the sum (or letting each blit truncate it) makes
+        neighbouring objects cross pixel boundaries on different frames and
+        twitch against each other.  :meth:`world_to_screen` stays exact.
+        """
+        sx = config.SCALE_X * self.zoom
+        sy = config.SCALE_Y * self.zoom
+        ox = round(self.sw / 2.0 - (self.fx - self.fy) * sx)
+        oy = round(self.sh / 2.0 - (self.fx + self.fy) * sy)
+        return (ox + round((x - y) * sx),
+                oy + round((x + y) * sy - z * config.HEIGHT_SCALE * self.zoom))
 
     def set_target(self, x: float, y: float) -> None:
         self.snap(x, y)
