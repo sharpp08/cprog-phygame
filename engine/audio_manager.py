@@ -1,7 +1,8 @@
 """Procedural audio manager.
 
-The menu and gameplay music, pistol sounds and shotgun sounds are recorded files
-from ``assets/audio``; the other sounds are synthesised at startup with numpy.
+The menu and gameplay music, weapon shot and reload sounds and thunder are
+recorded files from ``assets/audio``; the other sounds are synthesised at startup
+with numpy.
 A synthesised version is used if a recorded file cannot be loaded.
 Volumes are fully adjustable; loops are managed so they never retrigger.
 """
@@ -22,6 +23,10 @@ PISTOL_SHOT_PATH = MENU_MUSIC_PATH.with_name("pistol_shot.ogg")
 SHOTGUN_SHOT_PATH = MENU_MUSIC_PATH.with_name("shotgun_shot.ogg")
 PISTOL_RELOAD_PATH = MENU_MUSIC_PATH.with_name("pistol_reload.ogg")
 SHOTGUN_RELOAD_PATH = MENU_MUSIC_PATH.with_name("shotgun_reload.ogg")
+RIFLE_SHOT_PATH = MENU_MUSIC_PATH.with_name("rifle_shot.ogg")
+RIFLE_RELOAD_PATH = MENU_MUSIC_PATH.with_name("rifle_reload.ogg")
+THUNDER_NEAR_PATH = MENU_MUSIC_PATH.with_name("thunder_near.ogg")
+THUNDER_FAR_PATH = MENU_MUSIC_PATH.with_name("thunder_far.ogg")
 
 
 def _f32_to_sound(arr: np.ndarray, volume: float = 1.0) -> Optional[pygame.mixer.Sound]:
@@ -99,7 +104,8 @@ class AudioManager:
             self.sfx[name] = _f32_to_sound(sig / np.max(np.abs(sig)) * 0.9)
 
         for name, path in (("shot_pistol", PISTOL_SHOT_PATH),
-                           ("shot_shotgun", SHOTGUN_SHOT_PATH)):
+                           ("shot_shotgun", SHOTGUN_SHOT_PATH),
+                           ("shot_rifle", RIFLE_SHOT_PATH)):
             try:
                 self.sfx[name] = pygame.mixer.Sound(str(path))
             except (OSError, pygame.error):
@@ -121,7 +127,8 @@ class AudioManager:
         self.sfx["reload"] = _f32_to_sound(
             click / max(1, np.max(np.abs(click))))
         for name, path in (("reload_pistol", PISTOL_RELOAD_PATH),
-                           ("reload_shotgun", SHOTGUN_RELOAD_PATH)):
+                           ("reload_shotgun", SHOTGUN_RELOAD_PATH),
+                           ("reload_rifle", RIFLE_RELOAD_PATH)):
             try:
                 self.sfx[name] = pygame.mixer.Sound(str(path))
             except (OSError, pygame.error):
@@ -312,6 +319,13 @@ class AudioManager:
         self.sfx["thunder"] = self._thunder_layer(r, near=True)
         self.sfx["thunder_near"] = self.sfx["thunder"]
         self.sfx["thunder_far"] = self._thunder_layer(r, near=False)
+        for name, path in (("thunder_near", THUNDER_NEAR_PATH),
+                           ("thunder_far", THUNDER_FAR_PATH)):
+            try:
+                self.sfx[name] = pygame.mixer.Sound(str(path))
+            except (OSError, pygame.error):
+                pass  # keep the synthesised layer
+        self.sfx["thunder"] = self.sfx["thunder_near"]
 
         # Rain: 3-second low-passed noise loop for ambient rainfall.
         n = int(r * 3.0)
