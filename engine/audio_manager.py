@@ -28,6 +28,8 @@ RIFLE_RELOAD_PATH = MENU_MUSIC_PATH.with_name("rifle_reload.ogg")
 THUNDER_NEAR_PATH = MENU_MUSIC_PATH.with_name("thunder_near.ogg")
 THUNDER_FAR_PATH = MENU_MUSIC_PATH.with_name("thunder_far.ogg")
 WALK_LOOP_PATH = MENU_MUSIC_PATH.with_name("walk_loop.ogg")
+ZOMBIE_GROAN_PATH = MENU_MUSIC_PATH.with_name("zombie_groan_custom.ogg")
+ZOMBIE_SCREAM_PATH = MENU_MUSIC_PATH.with_name("zombie_scream_custom.ogg")
 
 
 def _f32_to_sound(arr: np.ndarray, volume: float = 1.0) -> Optional[pygame.mixer.Sound]:
@@ -192,6 +194,16 @@ class AudioManager:
         scream += self._lp(self._noise(n), 0.28) * self._decay(n, 2.0) * 0.22
         self.sfx["zombie_scream"] = _f32_to_sound(
             scream / max(1.0, np.max(np.abs(scream))) * 0.85)
+
+        # Authored monster vocals override the procedural fallbacks when the
+        # optional files are installed in assets/audio. Missing files never
+        # prevent the game from starting.
+        for name, path in (("zombie_groan", ZOMBIE_GROAN_PATH),
+                           ("zombie_scream", ZOMBIE_SCREAM_PATH)):
+            try:
+                self.sfx[name] = pygame.mixer.Sound(str(path))
+            except (OSError, pygame.error):
+                pass
 
         # Brief environmental stingers used by false alarms and suspense cues.
         n = int(r * 0.42)
