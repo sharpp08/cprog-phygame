@@ -409,9 +409,10 @@ class ZombieController:
         flashlight = bool(getattr(player, "flashlight_on", True))
         crouching = bool(getattr(player, "crouching", False))
         ztype = getattr(z, "ztype", "regular")
-        range_scale = 1.12 if flashlight else 0.68
         sanity_pressure = 1.0 - max(0.0, min(100.0, self.sanity)) / 100.0
-        range_scale *= 1.0 + 0.35 * sanity_pressure
+        # At critical sanity the infected seem to sense the survivor through
+        # darkness, overriding their normal reduced vision without a lamp.
+        range_scale = (1.12 if flashlight else 0.68) + 0.75 * sanity_pressure
         if crouching:
             # Stalkers hunt low to the ground and are far less fooled by a
             # crouched silhouette than the shambling archetypes.
