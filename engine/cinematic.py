@@ -48,6 +48,7 @@ def play_intro_cinematic(screen: pygame.Surface, running: bool = True) -> bool:
         while running and not finished:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
+                    pygame.event.post(event)
                     return False
                 if event.type == pygame.KEYDOWN or event.type == pygame.MOUSEBUTTONDOWN:
                     return False
@@ -62,7 +63,7 @@ def play_intro_cinematic(screen: pygame.Surface, running: bool = True) -> bool:
 
             image, _pts = frame
             width, height = image.get_size()
-            pixels = image.to_bytearray()[0]
+            pixels = image.to_bytearray("rgb24")[0]
             frame_surface = pygame.image.frombuffer(
                 pixels, (width, height), "RGB"
             )
