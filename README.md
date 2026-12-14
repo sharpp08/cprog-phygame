@@ -7,7 +7,7 @@
 
 > **Development status:** Active development. Features documented here reflect the current project implementation; balance, assets, and controls may change as development continues.
 >
-> **Latest documented update:** December 13, 2026 — render-only thunderclap camera shake and regression-test status. See [Latest Update and Known Issues](#latest-update-and-known-issues).
+> **Latest documented update:** December 14, 2026 — sanity and infected aggression, weighted zombie loot, intro cinematic, custom gameplay cursor, and monster audio. See [Latest Update and Known Issues](#latest-update-and-known-issues).
 
 ---
 
@@ -75,6 +75,8 @@ The main menu uses a moonlit clearing, layered tree silhouettes, a pond, worn tr
 - Projectile collision with enemies and solid world obstacles.
 - Melee attacks and throwable grenades.
 - Health, damage feedback, and survival resources.
+- Flashlight-driven sanity: darkness steadily lowers sanity; keeping a working flashlight on slowly restores it.
+- A custom in-game aiming reticle replaces the operating-system pointer during active gameplay.
 
 ### Infected and horror systems
 
@@ -87,6 +89,7 @@ Current enemy and horror behaviors include:
 - Sound tracking and alerts shared between nearby infected (enemy AI only; there is no player investigation mechanic).
 - Gunfire-attracted horde pressure and managed spawn pacing.
 - Different enemy durability, speed, and special behaviors.
+- Low sanity increases infected pursuit speed, attack frequency and damage, and detection range; their pursuit movement also becomes less predictable.
 - An adaptive horror director that responds to nearby threats, player condition, ammunition pressure, noise, and survival time.
 - Environmental audio cues and tension/recovery pacing.
 
@@ -96,6 +99,7 @@ Current enemy and horror behaviors include:
 - **Escalating pressure:** Wave size and per-enemy health, damage, and movement speed increase progressively. The game has no maximum wave.
 - **Enemy variety:** Faster and specialist infected are introduced as the run progresses, with heavy and armored types appearing later.
 - **Noise attracts hordes:** Sustained gunfire can draw additional infected from safe spawn lanes. Crouching and careful movement remain useful.
+- **Zombie scavenging:** defeated infected can drop supplies, including ammunition for the currently equipped weapon, flashlight cells, or medkits. Drops are chance-based.
 - **Scavenge and craft:** Collect ammunition, food, water, medical supplies, flashlight cells, grenades, and scrap. Use scrap to craft medkits (**C**), reserve ammunition (**N**), or a grenade; supply drops replenish the forest during long runs.
 - **Random survival events:** Distress signals can draw infected, strange lights can signal a Stalker, supply drops scatter caches, and a hunting pack can pick up the survivor's scent.
 - **Field weapon upgrades:** Four landmark caches hold one unique attachment each — scope, suppressor, extended magazine, and reinforced spring. Install them from the inventory onto the equipped weapon.
@@ -194,6 +198,8 @@ Each of the four landmark caches contains one unique attachment. Pick it up, the
 - **Stamina:** Sprinting consumes stamina. Resting allows it to recover; sprinting is restricted when exhausted.
 - **Stealth:** Crouching slows movement, reduces footstep noise, and makes the player harder for infected to detect.
 - **Flashlight battery:** The flashlight drains while active. Turning it off conserves charge; spare cells can be collected and installed.
+- **Sanity:** Sanity starts at 100. With the flashlight off, it decreases by 1.6 points per second; with the flashlight on, it recovers by 1 point per second, up to 100. When sanity is low, the HUD warns that the survivor's mind is fracturing; at critical sanity it warns that infected are agitated. The infected become more aggressive as sanity falls.
+- **Zombie loot:** Each defeated infected has a 58% chance to drop one item. The current weighted selection is 55% weapon-matched ammunition, 25% flashlight battery cells, or 20% medkit. These weights apply when a drop occurs.
 - **Scrap and crafting:** Scrap collected from defeated enemies can be spent on medkits, reserve ammunition, or grenades.
 - **Noise signature:** Gunfire emits a real noise event; a suppressor shrinks both its radius and duration, so stealth builds are meaningfully quieter.
 
@@ -221,6 +227,8 @@ The infected also have distinct movement cycles and animation styles suited to t
 - **Continue** loads an available save; it is disabled when no save is present.
 - **Settings** opens the configuration screen.
 - **Exit** closes the game.
+
+The startup intro can play `WTWB_CINEMATIC_TRAILER.mp4` once before the menu. Press a key or mouse button to skip it. The game continues to the menu if the video or optional video playback dependency is unavailable.
 
 A loading screen is shown during world initialization, followed by a transition into the menu/game presentation.
 
@@ -253,12 +261,21 @@ The renderer combines cached procedural assets with atmospheric effects designed
 - A pond thunderstorm that layers heavier, varied rain, gusting foliage, rain-impact rings and lightning sheen on the water, distance-delayed near/far thunder, and clap-synchronised camera shake applied as one rigid, whole-pixel translation to the composed world frame; world coordinates and screen-space HUD placement are not modified.
 - Quality presets that scale visual effects for different hardware.
 - Direct software rendering without GLSL, OpenGL, ModernGL, or full-screen post-processing.
-- Quality presets that scale visual effects for different hardware.
-- Direct software rendering without GLSL, OpenGL, ModernGL, or full-screen post-processing.
 
 The HUD is rendered after the cinematic scene effects so that gameplay information remains readable.
 
 ## Latest Update and Known Issues
+
+### December 14, 2026 — gameplay and presentation updates
+
+- Added a sanity meter to the gameplay HUD. Sanity drains while the flashlight is off and recovers while it is on; the value is included in run saves and restored when continuing a run. Older saves without a sanity field start at full sanity.
+- Connected sanity to infected behavior. As sanity falls, infected pursue faster, move less predictably, detect the survivor from farther away, and attack more frequently and forcefully. The HUD displays escalating warnings at low and critical sanity.
+- Added chance-based loot to defeated infected: a 58% drop chance, with weapon-matched ammunition, flashlight cells, and medkits selected using the configured weights.
+- Added the optional startup trailer `WTWB_CINEMATIC_TRAILER.mp4`; it can be skipped with a key or mouse click. If the video or playback dependency is unavailable, startup continues without the cinematic.
+- Added a custom aiming cursor while playing; the normal operating-system pointer is retained in menus.
+- Added custom zombie groan and Screamer vocal assets with synthesized fallback sounds. Zombie sound playback is reduced relative to the other sound effects.
+
+These are source-level implementation notes. Automated tests and in-game visual/audio behavior still need to be checked on the target machine after pulling the branch.
 
 ### Thunderclap camera-shake correction
 
