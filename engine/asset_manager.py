@@ -23,6 +23,7 @@ from typing import Dict, Tuple
 import pygame
 
 import config
+from render import flashlight_arm
 
 
 def _remove_connected_light_background(surface: pygame.Surface) -> pygame.Surface:
@@ -101,6 +102,9 @@ class AssetManager:
         self.quality = 1
         self._built = False
         self.build_timings: Dict[str, float] = {}
+        # Lazily built flashlight layers: body copies and arm overlays.
+        self._flashlight_bodies: dict = {}
+        self._flashlight_arms: dict = {}
 
     def set_quality(self, q: int) -> None:
         old = self.quality
@@ -163,6 +167,28 @@ class AssetManager:
 
     def player_frames(self, state: str) -> list:
         return self.frames["player"].get(state, self.frames["player"]["idle"])
+
+    def flashlight_layers(self, state: str, index: int, pitch: int) -> tuple:
+        """Cached ``(body, arm)`` surfaces for a flashlight-holding pose."""
+        frames = self.player_frames(state)
+        index %= len(frames)
+        cached = self._flashlight_bodies.get((state, index))
+        if cached is None:
+            cached = (
+                flashlight_arm.strip_far_arm(frames[index], state, index),
+                flashlight_arm.shoulder_anchor(frames[index], state),
+            )
+            self._flashlight_bodies[(state, index)] = cached
+        body, shoulder = cached
+        if state.startswith("crouch"):
+            # Any higher and the lowered head would hide the fist.
+            pitch = max(pitch, -20)
+        key = (body.get_size(), shoulder, pitch)
+        arm = self._flashlight_arms.get(key)
+        if arm is None:
+            arm = flashlight_arm.build_arm(*key)
+            self._flashlight_arms[key] = arm
+        return body, arm
 
 
     # ================================================================

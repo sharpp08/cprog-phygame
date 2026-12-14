@@ -9,6 +9,7 @@ from __future__ import annotations
 import pygame
 
 import config
+from render.flashlight_arm import SUPPORTED_STATES, aim_facing, aim_pitch
 from render.renderers import flip_frame, scale_sprite, shadow_blit, white_flash
 
 
@@ -31,16 +32,39 @@ class CharacterRenderer:
              float(getattr(p, "_shoot_flash", 0.0)) > 0.0)
         )
 
+        flashlight = bool(getattr(p, "flashlight_on", False))
+        facing = p.facing
+        pitch = 0
+        if flashlight:
+            # Mirror toward the beam, which follows the aim in screen space.
+            aim = getattr(p, "aim", (0.0, 0.0))
+            facing = aim_facing(aim, facing)
+            pitch = aim_pitch(aim)
+
+        def prepare(surface):
+            surface = scale_sprite(surface, r._scaled_cache, cam.zoom)
+            if facing < 0:
+                surface = flip_frame(surface, r._flip_cache)
+            return surface
+
         def frame_for(state, frame_index):
+            """``(arm or None, body)`` layers for a locomotion pose."""
             if weapon_action or state in ("shoot", "reload"):
                 state = "idle"
                 frame_index = 0
+            # Firing and reload art has its own arms: never overlay those.
+            if flashlight and not weapon_action and state in SUPPORTED_STATES:
+                body, arm = r.assets.flashlight_layers(state, frame_index, pitch)
+                return prepare(arm), prepare(body)
             frames = r.assets.player_frames(state)
-            frame = scale_sprite(frames[frame_index % len(frames)],
-                                 r._scaled_cache, cam.zoom)
-            if p.facing < 0:
-                frame = flip_frame(frame, r._flip_cache)
-            return frame
+            return None, prepare(frames[frame_index % len(frames)])
+
+        def blit_layer(surface, alpha):
+            if alpha is not None:
+                surface = surface.copy()
+                surface.set_alpha(alpha)
+            r.screen.blit(surface, (cx - surface.get_width() // 2,
+                                    anchor_y - surface.get_height()))
 
         blend = max(0.0, min(1.0, float(getattr(p, "anim_blend", 1.0))))
         eased = blend * blend * (3.0 - 2.0 * blend)
@@ -50,11 +74,9 @@ class CharacterRenderer:
         if (not weapon_action and eased < 1.0
                 and p.prev_anim_state != p.anim_state
                 and p.anim_state not in ("shoot", "reload")):
-            previous = frame_for(p.prev_anim_state, p.prev_frame_index).copy()
-            previous.set_alpha(int(255 * (1.0 - eased)))
-            px = cx - (previous.get_width() // 2)
-            py = anchor_y - previous.get_height()
-            r.screen.blit(previous, (px, py))
+            for layer in frame_for(p.prev_anim_state, p.prev_frame_index):
+                if layer is not None:
+                    blit_layer(layer, int(255 * (1.0 - eased)))
 
         action_frames = None
         action_index = 0
@@ -72,23 +94,19 @@ class CharacterRenderer:
                 elapsed = max(0.0, 0.24 - float(p._shoot_flash))
                 action_index = min(7, int(elapsed / 0.03))
 
+        arm = None
         if action_frames is not None:
-            spr = scale_sprite(action_frames[action_index],
-                              r._scaled_cache, cam.zoom)
-            if p.facing < 0:
-                spr = flip_frame(spr, r._flip_cache)
+            spr = prepare(action_frames[action_index])
             eased = 1.0
         else:
-            spr = frame_for(p.anim_state, p.frame_index)
+            arm, spr = frame_for(p.anim_state, p.frame_index)
 
-        if eased < 1.0:
-            spr = spr.copy()
-            spr.set_alpha(int(255 * eased))
+        alpha = int(255 * eased) if eased < 1.0 else None
         if p.invuln > 0 and int(p.invuln * 20) % 2 == 0:
-            spr = spr.copy()
-            spr.set_alpha(120 if eased >= 1.0 else int(120 * eased))
-        r.screen.blit(spr, (cx - spr.get_width() // 2,
-                             anchor_y - spr.get_height()))
+            alpha = 120 if eased >= 1.0 else int(120 * eased)
+        if arm is not None:
+            blit_layer(arm, alpha)
+        blit_layer(spr, alpha)
         if p.dmg_flash > 0:
             white_flash(r, 30, 40, int(cx), int(cy - 22),
                        int(200 * p.dmg_flash))
