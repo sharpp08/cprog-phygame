@@ -9,7 +9,8 @@ class TestSanitySystem(unittest.TestCase):
         survival = SurvivalSystem()
         survival.flashlight_on = False
 
-        survival.update(5.0, False)
+        for _ in range(20):
+            survival.update(0.25, False)
 
         self.assertAlmostEqual(survival.sanity, 92.0)
 
@@ -18,7 +19,8 @@ class TestSanitySystem(unittest.TestCase):
         survival.sanity = 40.0
         survival.flashlight_on = True
 
-        survival.update(5.0, False)
+        for _ in range(20):
+            survival.update(0.25, False)
 
         self.assertAlmostEqual(survival.sanity, 45.0)
 
@@ -27,7 +29,8 @@ class TestSanitySystem(unittest.TestCase):
         survival.sanity = 99.5
         survival.flashlight_on = True
 
-        survival.update(5.0, False)
+        for _ in range(20):
+            survival.update(0.25, False)
 
         self.assertEqual(survival.sanity, 100.0)
 
@@ -36,7 +39,8 @@ class TestSanitySystem(unittest.TestCase):
         survival.sanity = 0.5
         survival.flashlight_on = False
 
-        survival.update(5.0, False)
+        for _ in range(20):
+            survival.update(0.25, False)
 
         self.assertEqual(survival.sanity, 0.0)
 
