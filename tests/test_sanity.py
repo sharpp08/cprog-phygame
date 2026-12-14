@@ -44,6 +44,17 @@ class TestSanitySystem(unittest.TestCase):
 
         self.assertEqual(survival.sanity, 0.0)
 
+    def test_sanity_does_not_recover_when_flashlight_battery_is_empty(self):
+        survival = SurvivalSystem()
+        survival.sanity = 40.0
+        survival.flashlight_on = True
+        survival.flashlight_battery = 0.0
+
+        for _ in range(20):
+            survival.update(0.25, False)
+
+        self.assertLess(survival.sanity, 40.0)
+
 
 if __name__ == "__main__":
     unittest.main()

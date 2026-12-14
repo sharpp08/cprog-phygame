@@ -63,12 +63,13 @@ class SurvivalSystem:
             if self.flashlight_battery <= 0:
                 self.flashlight_on = False
         # Darkness wears down the survivor's sanity; a working flashlight
-        # slowly steadies them. Sanity is independent of battery replacement.
-        if self.flashlight_on:
+        # with battery power slowly steadies them. Sanity is strictly clamped
+        # between 0% and 100%.
+        if self.flashlight_on and self.flashlight_battery > 0.0:
             self.sanity = min(self.max_sanity, self.sanity + 1.0 * dt)
         else:
             self.sanity = max(0.0, self.sanity - 1.6 * dt)
-        # A switched-off cell does not recharge: replacement cells are loot.
+        self.sanity = max(0.0, min(self.max_sanity, self.sanity))
 
         if running:
             if not self._sprint_locked:

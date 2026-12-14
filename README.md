@@ -76,7 +76,20 @@ The main menu uses a moonlit clearing, layered tree silhouettes, a pond, worn tr
 - Melee attacks and throwable grenades.
 - Health, damage feedback, and survival resources.
 
-### Infected and horror systems
+### Sanity & Psychological Horror System
+
+- **Sanity Bar & Mechanics:** Starts at 100%. Darkness and unlit survival steadily erode sanity (down to 0%), while a working flashlight with battery power slowly steadies and restores sanity. Sanity never exceeds 100% or falls below 0%.
+- **Mental Condition States & HUD:** Integrated into the survival HUD with animated bar eases and condition color coding:
+  - **70–100% (Stable):** Normal calm mental condition.
+  - **40–69% (Unsettled):** Slight purple tint and mind-fracturing warnings.
+  - **20–39% (Dangerous):** Red warning indication and agitated infected aggression.
+  - **0–19% (Critical):** Flashing critical warning and BERSERK state for relentless hords.
+- **Monster Aggression System:** As sanity collapses (`sanity_pressure = 1.0 - sanity / 100.0`), monsters become significantly more dangerous and unpredictable:
+  - **Medium Sanity:** Faster movement speeds and more persistent pursuit.
+  - **Low Sanity:** Shorter attack cooldowns, increased damage intensity, and unpredictable weaving/wobbling movement during pursuit.
+  - **Critical Sanity:** Relentless berserk state with maximum aggression and attack intensity.
+- **Flashlight Importance:** Essential for psychological survival. Depleted batteries cannot restore sanity, forcing strategic resource management and battery replacements (**B** key).
+- **Save & Load Integration:** Fully persists sanity across save games with automatic migration and backward compatibility for older save files (defaulting to 100% sanity).
 
 The game includes multiple infected archetypes with different movement and combat characteristics, including regular infected, Runners, Brutes/Tanks, Crawlers, Exploders, Stalkers, Screamers, and Armored infected.
 

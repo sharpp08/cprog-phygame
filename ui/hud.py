@@ -165,19 +165,33 @@ class HUD:
                       "LANTERN " +
                       ("ON" if survival.flashlight_on else "OFF"), f,
                       flash=survival.flashlight_battery < 25)
+            s = survival.sanity
+            if s >= 70.0:
+                sanity_col = (115, 150, 130)
+            elif s >= 40.0:
+                sanity_col = (145, 115, 155)
+            elif s >= 20.0:
+                sanity_col = (195, 110, 75)
+            else:
+                sanity_col = (220, 60, 65)
+            critical_flash = s <= 20.0
+
             self._sanity_r = self._ease(
                 self._sanity_r,
                 survival.sanity / max(1.0, survival.max_sanity), dt, 3.5)
-            sanity_low = survival.sanity < 30.0
-            sanity_col = (190, 65, 75) if sanity_low else (135, 105, 145)
             self._bar(screen, 24, 114, 150, 12, self._sanity_r,
-                      sanity_col, "SANITY", f, flash=sanity_low)
-            if sanity_low:
-                warning = ("BERSERK: INFECTED AGITATED"
-                           if survival.sanity <= 20.0 else "MIND FRACTURING")
-                text(screen, f, warning, 180, 120, 13,
-                     (235, 70, 70) if survival.sanity <= 20.0
-                     else (220, 95, 105), "left", True)
+                      sanity_col, "SANITY", f, flash=critical_flash or s < 40.0)
+            if s < 70.0:
+                if s <= 20.0:
+                    warning = "BERSERK: RELENTLESS HORDES"
+                    warn_col = (240, 65, 65)
+                elif s < 40.0:
+                    warning = "DANGEROUS: AGITATED INFECTED"
+                    warn_col = (225, 115, 85)
+                else:
+                    warning = "UNSETTLED: MIND FRACTURING"
+                    warn_col = (205, 135, 160)
+                text(screen, f, warning, 180, 120, 13, warn_col, "left", True)
             text(screen, f, f"SCRAP {survival.scrap}  [C] CRAFT MEDKIT",
                  24, 144, 16, (190, 170, 135), "left")
             text(screen, f, f"MEDKITS {survival.medkits} [H] USE  |  GRENADES {survival.grenades} [G]",
