@@ -25,6 +25,15 @@
 - Procedural asset generation remains startup-only and records per-category
   timing for tiles, lily pads, environment, characters, pickups and effects.
 - Existing renderer and asset-manager entry points remain compatible.
+- Thunderclap/impact camera shake is a render-only, whole-pixel translation of
+  the composed world frame, applied exactly once by
+  `Renderer._apply_world_shake` after every world-anchored layer (terrain,
+  pond, props, actors, particles, lighting, rain, lightning bolt) and before
+  screen-space UI. It never touches `Camera` focus/zoom, world, collision or
+  object positions, and object renderers must not add their own shake offsets
+  (`tests/test_camera_shake.py` enforces this). `ScreenShake.enabled` switches
+  the effect off; the game resets it while paused so a menu never sits over a
+  displaced world.
 - Rendering is direct Pygame only. There is no OpenGL context, ModernGL
   executor, GLSL shader, or full-screen post-processing pass.
 - Enemy AI uses distance-based level of detail: infected beyond 38 tiles
