@@ -525,6 +525,29 @@ class Game:
         self._save_user_settings()
         pygame.quit()
 
+    def _draw_game_cursor(self) -> None:
+        """Draw the in-game aiming reticle over the world, not over menus."""
+        if self.state != "playing":
+            return
+        x, y = pygame.mouse.get_pos()
+        surface = self.screen
+
+        # Dark under-stroke keeps the thin reticle readable over bright ground.
+        arms = (
+            ((x - 13, y), (x - 5, y)),
+            ((x + 5, y), (x + 13, y)),
+            ((x, y - 13), (x, y - 5)),
+            ((x, y + 5), (x, y + 13)),
+        )
+        for start, end in arms:
+            pygame.draw.line(surface, (8, 10, 11), start, end, 5)
+        for start, end in arms:
+            pygame.draw.line(surface, (225, 232, 222), start, end, 2)
+
+        pygame.draw.circle(surface, (8, 10, 11), (x, y), 4, 2)
+        pygame.draw.circle(surface, (190, 42, 36), (x, y), 2)
+        pygame.draw.circle(surface, (225, 232, 222), (x, y), 1)
+
     # ------------------------------------------------------------------
     def _frame(self) -> None:
         prof = self.profiler
@@ -551,7 +574,10 @@ class Game:
         if self.state == "menu":
             # Menu animations run on real frame time, not the fixed step.
             self.dt = max(frame_dt, 1e-4)
+        # Keep the operating-system pointer for menus; use our reticle in play.
+        pygame.mouse.set_visible(self.state != "playing")
         self._render()
+        self._draw_game_cursor()
         if prof.enabled:
             prof.record("render")
         # Work time excludes the intentional frame-cap wait. Auto quality
