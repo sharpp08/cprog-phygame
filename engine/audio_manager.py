@@ -549,7 +549,9 @@ class AudioManager:
         if attenuation <= 0.0:
             return
         pan = max(-1.0, min(1.0, float(relative_x) / max_distance))
-        volume = self.sfx_vol * self.master * attenuation
+        # Keep zombie vocals and impacts slightly below the other world SFX.
+        zombie_level = 0.80 if name.startswith("zombie_") else 1.0
+        volume = self.sfx_vol * self.master * attenuation * zombie_level
         left = volume * (1.0 - max(0.0, pan))
         right = volume * (1.0 + min(0.0, pan))
         channel = pygame.mixer.find_channel(False)
@@ -562,7 +564,8 @@ class AudioManager:
         if not self._ready or name not in self.sfx:
             return
         s = self.sfx[name]
-        s.set_volume(self.sfx_vol * self.master)
+        zombie_level = 0.80 if name.startswith("zombie_") else 1.0
+        s.set_volume(self.sfx_vol * self.master * zombie_level)
         s.play()
 
     def play_reload(self, weapon_kind: str) -> None:
