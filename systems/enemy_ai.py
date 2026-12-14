@@ -28,6 +28,7 @@ class ZombieController:
         self.zombies: List = []
         self._spawn_points: List[Tuple[int, int]] = []
         self._groan_timer = 0.0
+        self.sanity = 100.0  # mirrored from SurvivalSystem once per simulation step
         self._audio = None
         self._particles = None
         self._player = None
@@ -257,6 +258,7 @@ class ZombieController:
         if not z.alive:
             return
         d = z.dist((p.x, p.y))
+        sanity_pressure = 1.0 - max(0.0, min(100.0, self.sanity)) / 100.0
         # temporary safe zone: lose trail while survivor hides in start camp
         if any(((p.x - sx) ** 2 + (p.y - sy) ** 2) <= radius ** 2
                for sx, sy, radius in self.safe_zones):
@@ -348,17 +350,24 @@ class ZombieController:
             sx, sy = self._separation(z, dt)
             vx += sx * 0.9
             vy += sy * 0.9
-            spd_mult = 1.0
+            spd_mult = 1.0 + 0.50 * sanity_pressure
             if z.ztype == "crawler":
                 spd_mult = 0.85
             elif z.state == "stalking":
                 spd_mult = 0.72
+            # As sanity collapses, pursuit becomes less coordinated and more
+            # violent: infected weave unpredictably while closing the gap.
+            if sanity_pressure > 0.25:
+                wobble = math.sin(self._ai_tick * 0.31 + z.x * 1.7 + z.y) \
+                         * 0.30 * sanity_pressure
+                cs, sn = math.cos(wobble), math.sin(wobble)
+                vx, vy = vx * cs - vy * sn, vx * sn + vy * cs
             z.apply_move(vx * spd_mult, vy * spd_mult, dt, self.grid)
         elif z.state == "attack":
             z.apply_move(0.0, 0.0, dt, self.grid)
             if z._attack_timer <= 0 and d <= z.attack_range * 1.2:
-                z._attack_timer = z.attack_cd
-                dmg = z.damage
+                z._attack_timer = z.attack_cd * (1.0 - 0.28 * sanity_pressure)
+                dmg = z.damage * (1.0 + 0.20 * sanity_pressure)
                 # exploder deals extra damage up close and hurts itself
                 if z.ztype == "exploder" and d < 1.4:
                     dmg *= 1.6
@@ -400,6 +409,8 @@ class ZombieController:
         crouching = bool(getattr(player, "crouching", False))
         ztype = getattr(z, "ztype", "regular")
         range_scale = 1.12 if flashlight else 0.68
+        sanity_pressure = 1.0 - max(0.0, min(100.0, self.sanity)) / 100.0
+        range_scale *= 1.0 + 0.35 * sanity_pressure
         if crouching:
             # Stalkers hunt low to the ground and are far less fooled by a
             # crouched silhouette than the shambling archetypes.
