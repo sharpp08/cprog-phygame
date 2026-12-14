@@ -38,6 +38,7 @@ from ui.journal_menu import JournalMenu
 from ui.settings_menu import SettingsMenu
 from ui.widgets import FontSet
 from ui.loading_screen import LoadingScreen
+from engine.cinematic import play_intro_cinematic
 
 
 def _ease(t: float) -> float:
@@ -501,6 +502,9 @@ class Game:
 
     def run(self) -> None:
         self._init_audio()
+        # The trailer plays once per launch, before startup loading and menu.
+        # A missing decoder or video file is non-fatal; the normal startup continues.
+        play_intro_cinematic(self.screen, self.running)
         self.loading_screen = LoadingScreen(*self.screen.get_size())
         self._show_loading_screen("INITIALIZING THE FOREST")
         # Prepare changed Python bytecode before entering the menu. This is
