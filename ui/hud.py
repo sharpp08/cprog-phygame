@@ -173,8 +173,11 @@ class HUD:
             self._bar(screen, 24, 114, 150, 12, self._sanity_r,
                       sanity_col, "SANITY", f, flash=sanity_low)
             if sanity_low:
-                text(screen, f, "MIND FRACTURING", 180, 120, 13,
-                     (220, 95, 105), "left", True)
+                warning = ("BERSERK: INFECTED AGITATED"
+                           if survival.sanity <= 20.0 else "MIND FRACTURING")
+                text(screen, f, warning, 180, 120, 13,
+                     (235, 70, 70) if survival.sanity <= 20.0
+                     else (220, 95, 105), "left", True)
             text(screen, f, f"SCRAP {survival.scrap}  [C] CRAFT MEDKIT",
                  24, 144, 16, (190, 170, 135), "left")
             text(screen, f, f"MEDKITS {survival.medkits} [H] USE  |  GRENADES {survival.grenades} [G]",
