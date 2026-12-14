@@ -318,7 +318,8 @@ class Renderer:
         self.particles.draw(self.screen, self.cam, self.quality)
 
     # ------------------------------------------------------------------
-    def tick_weather(self, dt: float, world=None) -> Optional[str]:
+    def tick_weather(self, dt: float, world=None, player=None,
+                     near_pond: bool = False) -> Optional[str]:
         """Advance the weather clock, shake decay and ambient particles.
 
         Returns a weather event name ("lightning") when it fired this
