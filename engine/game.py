@@ -414,6 +414,7 @@ class Game:
         self.survival.stamina = float(sd.get("stamina", 100.0))
         self.survival.scrap = int(sd.get("scrap", 0))
         self.survival.flashlight_battery = float(sd.get("flashlight_battery", 100.0))
+        self.survival.sanity = max(0.0, min(100.0, float(sd.get("sanity", 100.0))))
         self.survival.battery_cells = int(sd.get("battery_cells", 2))
         self.survival.flashlight_on = bool(sd.get("flashlight_on", True))
         self.survival.medkits = max(0, min(9, int(sd.get("medkits", 1))))
@@ -878,6 +879,7 @@ class Game:
         self.wm.controller.rain_amount = (
             self.renderer.weather.rain_amount if self.renderer else 0.0)
         # zombies
+        self.wm.controller.sanity = self.survival.sanity if self.survival else 100.0
         self.wm.controller.update(dt)
         player.z = self.wm.world.height_at(player.x, player.y) * config.TERRAIN_HEIGHT_SCALE
         # Reward a clean escape with a short recovery window.
