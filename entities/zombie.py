@@ -151,7 +151,8 @@ class Zombie(Entity):
             return True
         return False
 
-    def apply_move(self, vx: float, vy: float, dt: float, grid) -> None:
+    def apply_move(self, vx: float, vy: float, dt: float, grid,
+                   speed_multiplier: float = 1.0) -> None:
         """Move with archetype-specific inertia; gait follows resolved travel.
 
         AI supplies a desired direction, not a teleport velocity.  This method
@@ -180,7 +181,8 @@ class Zombie(Entity):
         # modifiers (crawler pace, stalking and wandering). Clamp repulsion
         # blends so separation cannot accidentally accelerate an infected.
         input_scale = min(1.0, requested_mag)
-        target_speed = (self.speed * target_factor * input_scale
+        speed_multiplier = max(0.1, min(2.0, float(speed_multiplier)))
+        target_speed = (self.speed * speed_multiplier * target_factor * input_scale
                         if has_target else 0.0)
         direction_x = vx / requested_mag if has_target else 0.0
         direction_y = vy / requested_mag if has_target else 0.0
