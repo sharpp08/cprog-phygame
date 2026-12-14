@@ -362,7 +362,8 @@ class ZombieController:
                          * 0.30 * sanity_pressure
                 cs, sn = math.cos(wobble), math.sin(wobble)
                 vx, vy = vx * cs - vy * sn, vx * sn + vy * cs
-            z.apply_move(vx * spd_mult, vy * spd_mult, dt, self.grid)
+            z.apply_move(vx, vy, dt, self.grid,
+                         speed_multiplier=spd_mult)
         elif z.state == "attack":
             z.apply_move(0.0, 0.0, dt, self.grid)
             if z._attack_timer <= 0 and d <= z.attack_range * 1.2:
