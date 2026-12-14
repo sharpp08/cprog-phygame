@@ -5,7 +5,6 @@ from typing import Callable, Optional
 import json
 import os
 from time import perf_counter
-import random
 
 import pygame
 
@@ -19,7 +18,7 @@ from engine.renderer import Renderer
 from entities.player import Player
 from entities.weapon import Weapon
 from systems.combat import CombatSystem
-from systems.inventory import apply_pickup
+from systems.inventory import apply_pickup, roll_zombie_loot
 from systems.progression import Progression
 from systems.horror_director import HorrorDirector
 from systems.horde_director import HordeDirector
@@ -900,8 +899,7 @@ class Game:
                 self.survival.add_scrap(1)
             # Infected sometimes carry useful supplies. Keep the roll at the
             # death event so a corpse can never generate duplicate loot.
-            from systems.inventory import roll_zombie_loot
-            loot_type = roll_zombie_loot(player.weapon.kind, random)
+            loot_type = roll_zombie_loot(player.weapon.kind)
             if loot_type is not None:
                 self.wm.spawn_cache(z.x, z.y, loot_type)
             if self.journal is not None:
