@@ -5,6 +5,7 @@ from typing import Callable, Optional
 import json
 import os
 from time import perf_counter
+import random
 
 import pygame
 
@@ -897,6 +898,12 @@ class Game:
             self.progression.on_kill(z, player)
             if self.survival is not None:
                 self.survival.add_scrap(1)
+            # Infected sometimes carry useful supplies. Keep the roll at the
+            # death event so a corpse can never generate duplicate loot.
+            from systems.inventory import roll_zombie_loot
+            loot_type = roll_zombie_loot(player.weapon.kind, random)
+            if loot_type is not None:
+                self.wm.spawn_cache(z.x, z.y, loot_type)
             if self.journal is not None:
                 self.journal.record_kill(z)
         self.wm.controller.zombies = [z for z in self.wm.controller.zombies
