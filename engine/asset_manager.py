@@ -256,7 +256,7 @@ class AssetManager:
         self.spr["path"] = self._ground_tile(
             (112, 105, 91), speckle_colors=[
                 (154, 145, 125), (75, 70, 62), (132, 121, 101)])
-        self.spr["water"] = self._ground_tile((52, 120, 132), False)
+        self.spr["water_tile"] = self._ground_tile((52, 120, 132), False)
         self.spr["water_edge"] = self._ground_tile((44, 96, 110), False)
         self.spr["rock"] = self._iso_block(
             cfg.TILE_W, cfg.TILE_H, 10,

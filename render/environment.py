@@ -85,7 +85,7 @@ class EnvironmentRenderer:
                 if t == config.T_WATER:
                     continue
                 if t == config.T_LILY:
-                    spr = scale_sprite(assets.tile("water"), r._scaled_cache,
+                    spr = scale_sprite(assets.tile("water_tile"), r._scaled_cache,
                                        cam.zoom * 1.025)
                     r.screen.blit(spr, (x - spr.get_width() / 2,
                                         y - spr.get_height() / 2))
@@ -112,7 +112,7 @@ class EnvironmentRenderer:
     def _draw_water(self, world, minx, miny, maxx, maxy) -> None:
         r = self.r
         cam = r.cam
-        spr = scale_sprite(r.assets.tile("water"), r._scaled_cache,
+        spr = scale_sprite(r.assets.tile("water_tile"), r._scaled_cache,
                           cam.zoom * 1.025)
         half = (spr.get_width() / 2, spr.get_height() / 2)
         ripple = r.assets.spr.get("ripple")
