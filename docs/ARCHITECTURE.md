@@ -8,7 +8,7 @@
 | Procedural art and sprite frames | `engine/asset_manager.py` | One-time generation and resource lookup |
 | Bounded transformed-surface cache | `engine/resource_cache.py` | LRU reuse with a hard entry cap |
 | World drawing | `engine/renderer.py`, `graphics/render_pipeline.py` | Ordered, independently timed render passes |
-| Screen shake | `engine/screen_shake.py` | Lightweight camera feedback |
+| Screen shake | `engine/screen_shake.py` + `Camera.render_dx/dy` | Render-only view offset (never moves world data) |
 
 | Weather simulation | `systems/weather.py` | Headless weather state and events |
 | World creation/navigation | `world/`, `systems/world_manager.py` | Map data, landmarks, obstacles, collision and live world |

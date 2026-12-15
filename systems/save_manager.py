@@ -85,6 +85,7 @@ class SaveManager:
                 "scrap": survival.scrap if survival else 0,
                 "flashlight_battery": survival.flashlight_battery if survival else 100.0,
                 "flashlight_on": survival.flashlight_on if survival else True,
+                "sanity": survival.sanity if survival else 100.0,
                 "battery_cells": survival.battery_cells if survival else 2,
                 "medkits": survival.medkits if survival else 1,
                 "grenades": survival.grenades if survival else 2,

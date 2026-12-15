@@ -4,6 +4,23 @@ from __future__ import annotations
 from entities.pickup import Pickup
 from entities.player import Player
 from entities.weapon import Weapon
+import random
+
+
+def roll_zombie_loot(weapon_kind: str = "pistol", rng=random,
+                     drop_chance: float = 0.58):
+    """Return one zombie loot id, or None when the corpse drops nothing.
+
+    Ammo matches the player's currently equipped weapon. The injected RNG
+    keeps drop behavior deterministic in tests.
+    """
+    if rng.random() >= max(0.0, min(1.0, float(drop_chance))):
+        return None
+    return rng.choices(
+        (f"ammo_{weapon_kind}", "battery", "medkit"),
+        weights=(0.55, 0.25, 0.20),
+        k=1,
+    )[0]
 
 
 def apply_pickup(player: Player, pickup: Pickup, audio=None, survival=None) -> None:

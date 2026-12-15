@@ -40,6 +40,7 @@ class HUD:
         self._hp_r = 1.0
         self._st_r = 1.0
         self._bat_r = 1.0
+        self._sanity_r = 1.0
         self._beat = 0.0
         # Cached bar backgrounds: one surface per distinct (w, h) instead of
         # allocating a fresh surface for every bar on every frame.
@@ -164,16 +165,43 @@ class HUD:
                       "LANTERN " +
                       ("ON" if survival.flashlight_on else "OFF"), f,
                       flash=survival.flashlight_battery < 25)
+            s = survival.sanity
+            if s >= 70.0:
+                sanity_col = (115, 150, 130)
+            elif s >= 40.0:
+                sanity_col = (145, 115, 155)
+            elif s >= 20.0:
+                sanity_col = (195, 110, 75)
+            else:
+                sanity_col = (220, 60, 65)
+            critical_flash = s <= 20.0
+
+            self._sanity_r = self._ease(
+                self._sanity_r,
+                survival.sanity / max(1.0, survival.max_sanity), dt, 3.5)
+            self._bar(screen, 24, 114, 150, 12, self._sanity_r,
+                      sanity_col, "SANITY", f, flash=critical_flash or s < 40.0)
+            if s < 70.0:
+                if s <= 20.0:
+                    warning = "BERSERK: RELENTLESS HORDES"
+                    warn_col = (240, 65, 65)
+                elif s < 40.0:
+                    warning = "DANGEROUS: AGITATED INFECTED"
+                    warn_col = (225, 115, 85)
+                else:
+                    warning = "UNSETTLED: MIND FRACTURING"
+                    warn_col = (205, 135, 160)
+                text(screen, f, warning, 180, 120, 13, warn_col, "left", True)
             text(screen, f, f"SCRAP {survival.scrap}  [C] CRAFT MEDKIT",
-                 24, 124, 16, (190, 170, 135), "left")
+                 24, 144, 16, (190, 170, 135), "left")
             text(screen, f, f"MEDKITS {survival.medkits} [H] USE  |  GRENADES {survival.grenades} [G]",
-                 24, 146, 14, (205, 165, 125), "left")
+                 24, 186, 14, (205, 165, 125), "left")
             text(screen, f, f"CELLS {survival.battery_cells}  [B] REPLACE BATTERY",
                  24, 166, 14, (175, 185, 135), "left")
             text(screen, f, f"HUNGER {survival.hunger_percent}% [X] EAT ({survival.food})  |  THIRST {survival.thirst_percent}% [V] DRINK ({survival.water})",
-                 24, 188, 13, (190, 165, 125) if min(survival.hunger, survival.thirst) < 25 else (155, 165, 140), "left")
+                 24, 208, 13, (190, 165, 125) if min(survival.hunger, survival.thirst) < 25 else (155, 165, 140), "left")
             text(screen, f, "[Q] MELEE  |  [N] CRAFT AMMO  |  [J] JOURNAL",
-                 24, 208, 14, (145, 155, 135), "left")
+                 24, 228, 14, (145, 155, 135), "left")
 
         # Endless survival status sits in a restrained translucent field plate.
         ox = (self.W - self._objective_panel.get_width()) // 2

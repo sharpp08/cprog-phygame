@@ -1,17 +1,35 @@
 """Procedural audio manager.
 
-All sound effects and music are synthesised at startup with numpy, so the game
-ships without external audio files and never runs out of licensed content.
+The menu and gameplay music, weapon shot and reload sounds, thunder and walking
+loop are recorded files from ``assets/audio``; the other sounds are synthesised
+at startup with numpy.
+A synthesised version is used if a recorded file cannot be loaded.
 Volumes are fully adjustable; loops are managed so they never retrigger.
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Dict, Optional
 
 import numpy as np
 import pygame
 
 import config
+
+MENU_MUSIC_PATH = (Path(__file__).resolve().parent.parent
+                   / "assets" / "audio" / "main_menu.ogg")
+GAMEPLAY_MUSIC_PATH = MENU_MUSIC_PATH.with_name("gameplay.ogg")
+PISTOL_SHOT_PATH = MENU_MUSIC_PATH.with_name("pistol_shot.ogg")
+SHOTGUN_SHOT_PATH = MENU_MUSIC_PATH.with_name("shotgun_shot.ogg")
+PISTOL_RELOAD_PATH = MENU_MUSIC_PATH.with_name("pistol_reload.ogg")
+SHOTGUN_RELOAD_PATH = MENU_MUSIC_PATH.with_name("shotgun_reload.ogg")
+RIFLE_SHOT_PATH = MENU_MUSIC_PATH.with_name("rifle_shot.ogg")
+RIFLE_RELOAD_PATH = MENU_MUSIC_PATH.with_name("rifle_reload.ogg")
+THUNDER_NEAR_PATH = MENU_MUSIC_PATH.with_name("thunder_near.ogg")
+THUNDER_FAR_PATH = MENU_MUSIC_PATH.with_name("thunder_far.ogg")
+WALK_LOOP_PATH = MENU_MUSIC_PATH.with_name("walk_loop.ogg")
+ZOMBIE_GROAN_PATH = MENU_MUSIC_PATH.with_name("zombie_groan_custom.ogg")
+ZOMBIE_SCREAM_PATH = MENU_MUSIC_PATH.with_name("zombie_scream_custom.ogg")
 
 
 def _f32_to_sound(arr: np.ndarray, volume: float = 1.0) -> Optional[pygame.mixer.Sound]:
@@ -36,17 +54,33 @@ class AudioManager:
         self._ready = False
         self._rain = None
         self._rain_level = 0.0
+        self._walk = None
+        self._walking = False
+        self._wind = None
+        self._wind_level = 0.0
+        self._thunder_channel = None
+        self._last_thunder_ms = -10_000
 
     # ------------------------------------------------------------------
     def init(self) -> None:
         try:
             pygame.mixer.init(frequency=self.rate, size=-16, channels=2,
                               buffer=512)
+            # Channel 0 is reserved for thunder: the rain/wind loops and
+            # gameplay cues then never steal a clap's channel (or vice versa).
+            pygame.mixer.set_num_channels(16)
+            pygame.mixer.set_reserved(1)
+            self._thunder_channel = pygame.mixer.Channel(0)
             self._gen_sfx()
             self._gen_music()
+            try:
+                self._walk = pygame.mixer.Sound(str(WALK_LOOP_PATH))
+            except (OSError, pygame.error):
+                self._walk = None  # per-step synthesised footsteps are used
             self._ready = True
         except Exception:
             self._ready = False
+            self._thunder_channel = None
 
     # -- synthesis helpers --------------------------------------------
     def _noise(self, n: int) -> np.ndarray:
@@ -78,6 +112,14 @@ class AudioManager:
             sig = burst * 1.4 + tone
             self.sfx[name] = _f32_to_sound(sig / np.max(np.abs(sig)) * 0.9)
 
+        for name, path in (("shot_pistol", PISTOL_SHOT_PATH),
+                           ("shot_shotgun", SHOTGUN_SHOT_PATH),
+                           ("shot_rifle", RIFLE_SHOT_PATH)):
+            try:
+                self.sfx[name] = pygame.mixer.Sound(str(path))
+            except (OSError, pygame.error):
+                pass  # keep the synthesised shot
+
         n = int(r * 0.5)
         c1 = self._decay(int(r * 0.12), 40)
         click = np.concatenate([
@@ -93,6 +135,13 @@ class AudioManager:
             click = click[:n]
         self.sfx["reload"] = _f32_to_sound(
             click / max(1, np.max(np.abs(click))))
+        for name, path in (("reload_pistol", PISTOL_RELOAD_PATH),
+                           ("reload_shotgun", SHOTGUN_RELOAD_PATH),
+                           ("reload_rifle", RIFLE_RELOAD_PATH)):
+            try:
+                self.sfx[name] = pygame.mixer.Sound(str(path))
+            except (OSError, pygame.error):
+                pass  # play_reload falls back to the synthesised click
 
         n = int(r * 0.18)
         t = np.arange(n) / r
@@ -145,6 +194,16 @@ class AudioManager:
         scream += self._lp(self._noise(n), 0.28) * self._decay(n, 2.0) * 0.22
         self.sfx["zombie_scream"] = _f32_to_sound(
             scream / max(1.0, np.max(np.abs(scream))) * 0.85)
+
+        # Authored monster vocals override the procedural fallbacks when the
+        # optional files are installed in assets/audio. Missing files never
+        # prevent the game from starting.
+        for name, path in (("zombie_groan", ZOMBIE_GROAN_PATH),
+                           ("zombie_scream", ZOMBIE_SCREAM_PATH)):
+            try:
+                self.sfx[name] = pygame.mixer.Sound(str(path))
+            except (OSError, pygame.error):
+                pass
 
         # Brief environmental stingers used by false alarms and suspense cues.
         n = int(r * 0.42)
@@ -273,14 +332,19 @@ class AudioManager:
             self.sfx[name] = _f32_to_sound(
                 (body * (1.0 - noise_level) + grit * noise_level) * 0.46)
 
-        # Thunder: a low filtered rumble under a deep 45 Hz thump.
-        n = int(r * 1.4)
-        t = np.arange(n) / r
-        rumble = self._lp(self._noise(n), 0.09) * self._decay(n, 1.6)
-        thump = np.sin(2 * np.pi * 45 * t) * self._decay(n, 5.0) * 0.7
-        sig = rumble * 0.8 + thump
-        self.sfx["thunder"] = _f32_to_sound(
-            sig / max(1.0, np.max(np.abs(sig))) * 0.8)
+        # Thunder is prepared as two distinct layers: a close crack with a
+        # deep thump, and a distant, heavily low-passed rumble. The distance
+        # of each strike selects the layer and its volume at playback time.
+        self.sfx["thunder"] = self._thunder_layer(r, near=True)
+        self.sfx["thunder_near"] = self.sfx["thunder"]
+        self.sfx["thunder_far"] = self._thunder_layer(r, near=False)
+        for name, path in (("thunder_near", THUNDER_NEAR_PATH),
+                           ("thunder_far", THUNDER_FAR_PATH)):
+            try:
+                self.sfx[name] = pygame.mixer.Sound(str(path))
+            except (OSError, pygame.error):
+                pass  # keep the synthesised layer
+        self.sfx["thunder"] = self.sfx["thunder_near"]
 
         # Rain: 3-second low-passed noise loop for ambient rainfall.
         n = int(r * 3.0)
@@ -291,6 +355,39 @@ class AudioManager:
         rain[-fade:] *= w
         rain[:fade] += rain[n - fade:n] * (1.0 - w) * 0.0
         self._rain = _f32_to_sound(rain / max(1.0, np.max(np.abs(rain))))
+
+        # Wind: a four-second gust bed. A periodic swell keeps the loop
+        # seamless while the filtered noise supplies the body.
+        self._wind = self._wind_loop(r)
+
+    # ------------------------------------------------------------------
+    def _thunder_layer(self, r: int, near: bool):
+        """Synthesize a close (crack + thump) or distant thunder rumble."""
+        n = int(r * (1.9 if near else 2.7))
+        t = np.arange(n) / r
+        body = self._lp(self._noise(n), 0.075 if near else 0.045)
+        body *= self._decay(n, 1.15 if near else 0.72)
+        sub = (np.sin(2 * np.pi * (44 if near else 31) * t)
+               * self._decay(n, 1.8 if near else 1.1))
+        sig = body * 0.85 + sub * 0.62
+        if near:
+            crack = self._lp(self._noise(n), 0.55) * self._decay(n, 26.0)
+            sig += crack * 0.9
+        return _f32_to_sound(sig / max(1.0, np.max(np.abs(sig))) * 0.85)
+
+    def _wind_loop(self, r: int):
+        """Build a seamless, slowly swelling wind gust loop."""
+        n = int(r * 4.0)
+        fade = int(r * 0.4)
+        raw = self._lp(self._noise(n + fade), 0.030)
+        raw += self._lp(self._noise(n + fade), 0.008) * 0.5
+        phase = 2.0 * np.pi * np.arange(n + fade) / float(n)
+        raw *= 0.55 + 0.45 * (0.5 + 0.5 * np.sin(phase - 0.5 * np.pi))
+        loop = raw[:n].copy()
+        w = np.linspace(0.0, 1.0, fade)
+        loop[:fade] = raw[:fade] * w + raw[n:n + fade] * (1.0 - w)
+        return _f32_to_sound(
+            loop / max(1.0, np.max(np.abs(loop))) * 0.55)
 
 
     def _gen_music(self) -> None:
@@ -312,12 +409,21 @@ class AudioManager:
                         np.sin(np.pi * seg / len(seg))
             return out / max(1.0, np.max(np.abs(out)))
 
-        self.music["menu"] = _f32_to_sound(pad(8, [220, 262, 196, 174], 2.0),
-                                           self.music_vol)
-        self.music["ambient"] = _f32_to_sound(pad(12, [147, 165, 196, 147],
-                                                  3.0), self.music_vol)
-        self.music["combat"] = _f32_to_sound(pad(6, [98, 98, 110, 82], 1.2),
-                                              self.music_vol)
+        try:
+            # Pre-crossfaded so that loops=-1 repeats without an audible seam.
+            self.music["menu"] = pygame.mixer.Sound(str(MENU_MUSIC_PATH))
+        except (OSError, pygame.error):
+            self.music["menu"] = _f32_to_sound(
+                pad(8, [220, 262, 196, 174], 2.0), self.music_vol)
+        try:
+            # One track for exploring and combat, so a fight never restarts it.
+            track = pygame.mixer.Sound(str(GAMEPLAY_MUSIC_PATH))
+            self.music["ambient"] = self.music["combat"] = track
+        except (OSError, pygame.error):
+            self.music["ambient"] = _f32_to_sound(pad(12, [147, 165, 196, 147],
+                                                      3.0), self.music_vol)
+            self.music["combat"] = _f32_to_sound(pad(6, [98, 98, 110, 82], 1.2),
+                                                  self.music_vol)
 
     # ------------------------------------------------------------------
     # ------------------------------------------------------------------
@@ -343,6 +449,95 @@ class AudioManager:
             self._rain.stop()
         self._rain_level = 0.0
 
+    def set_wind(self, level: float) -> None:
+        """Loop the synthesized wind-gust ambience at ``level`` (0..1)."""
+        if not self._ready or self._wind is None:
+            return
+        level = max(0.0, min(1.0, level))
+        if level <= 0.03 and self._wind_level > 0.0:
+            self._wind.stop()
+            self._wind_level = 0.0
+        elif level > 0.03:
+            vol = 0.30 * level * self.sfx_vol * self.master
+            if self._wind_level <= 0.0:
+                self._wind.set_volume(vol)
+                self._wind.play(loops=-1)
+            else:
+                self._wind.set_volume(vol)
+            self._wind_level = level
+
+    def stop_wind(self) -> None:
+        if self._wind is not None and self._wind_level > 0.0:
+            self._wind.stop()
+        self._wind_level = 0.0
+
+    @property
+    def has_walk_loop(self) -> bool:
+        return self._ready and self._walk is not None
+
+    def set_walking(self, level: float) -> None:
+        """Loop the walking recording at ``level`` (0..1); 0 fades it out."""
+        if not self.has_walk_loop:
+            return
+        level = max(0.0, min(1.0, level))
+        if level <= 0.0:
+            if self._walking:
+                self._walk.fadeout(150)
+                self._walking = False
+            return
+        self._walk.set_volume(level * self.sfx_vol * self.master)
+        if not self._walking or self._walk.get_num_channels() == 0:
+            self._walk.play(loops=-1, fade_ms=80)
+            self._walking = True
+
+    def stop_weather(self) -> None:
+        """Stop the looping world sounds when leaving the world/scene."""
+        self.set_walking(0.0)
+        self.stop_rain()
+        self.stop_wind()
+        if self._thunder_channel is not None and self._thunder_channel.get_busy():
+            self._thunder_channel.stop()
+
+    # ------------------------------------------------------------------
+    def play_thunder(self, distance: float, power: float,
+                     pan: float = 0.0) -> None:
+        """Play a distance-flavoured thunderclap without stacking loud hits."""
+        if not self._ready:
+            return
+        distance = max(0.0, float(distance))
+        power = max(0.0, min(1.0, float(power)))
+        near = distance <= 20.0
+        sound = self.sfx.get("thunder_near" if near else "thunder_far")
+        if sound is None:
+            sound = self.sfx.get("thunder")
+        if sound is None:
+            return
+
+        now = pygame.time.get_ticks()
+        # Rapid low-power claps are dropped so a burst never turns into a
+        # wall of overlapping noise; a genuinely close strike may replace
+        # a quieter, still-playing one.
+        if now - self._last_thunder_ms < 650 and power < 0.85:
+            return
+        channel = self._thunder_channel
+        if channel is not None and channel.get_busy():
+            if power < 0.9:
+                return
+            channel.stop()
+        self._last_thunder_ms = now
+
+        attenuation = max(0.18, 1.0 - distance / 130.0)
+        volume = self.sfx_vol * self.master * (0.18 + 0.82 * power) * attenuation
+        pan = max(-1.0, min(1.0, float(pan)))
+        left = min(1.0, volume * (1.0 - max(0.0, pan)))
+        right = min(1.0, volume * (1.0 + min(0.0, pan)))
+        if channel is None:
+            channel = pygame.mixer.find_channel(False)
+            if channel is None:
+                return
+        channel.set_volume(left, right)
+        channel.play(sound)
+
     def play_spatial(self, name: str, relative_x: float,
                      distance: float, max_distance: float = 24.0) -> None:
         """Play a positional cue with stereo pan and distance attenuation."""
@@ -354,7 +549,9 @@ class AudioManager:
         if attenuation <= 0.0:
             return
         pan = max(-1.0, min(1.0, float(relative_x) / max_distance))
-        volume = self.sfx_vol * self.master * attenuation
+        # Keep zombie vocals and impacts slightly below the other world SFX.
+        zombie_level = 0.80 if name.startswith("zombie_") else 1.0
+        volume = self.sfx_vol * self.master * attenuation * zombie_level
         left = volume * (1.0 - max(0.0, pan))
         right = volume * (1.0 + min(0.0, pan))
         channel = pygame.mixer.find_channel(False)
@@ -367,13 +564,22 @@ class AudioManager:
         if not self._ready or name not in self.sfx:
             return
         s = self.sfx[name]
-        s.set_volume(self.sfx_vol * self.master)
+        zombie_level = 0.80 if name.startswith("zombie_") else 1.0
+        s.set_volume(self.sfx_vol * self.master * zombie_level)
         s.play()
+
+    def play_reload(self, weapon_kind: str) -> None:
+        """Play the weapon's own reload sound, or the generic click."""
+        name = f"reload_{weapon_kind}"
+        self.play(name if name in self.sfx else "reload")
 
     def play_music(self, name: str, loop: bool = True) -> None:
         if not self._ready or name not in self.music:
             return
         if self.playing_music == name:
+            return
+        if self.music.get(name) is self._music_sound:
+            self.playing_music = name  # same track: keep it playing
             return
         if self._music_sound is not None:
             self._music_sound.stop()
@@ -398,4 +604,10 @@ class AudioManager:
             s.set_volume(music * master)
         for s in self.sfx.values():
             s.set_volume(sfx * master)
+        if self._rain is not None and self._rain_level > 0.0:
+            self._rain.set_volume(
+                0.35 * self._rain_level * sfx * master)
+        if self._wind is not None and self._wind_level > 0.0:
+            self._wind.set_volume(
+                0.30 * self._wind_level * sfx * master)
 

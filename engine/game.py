@@ -18,7 +18,7 @@ from engine.renderer import Renderer
 from entities.player import Player
 from entities.weapon import Weapon
 from systems.combat import CombatSystem
-from systems.inventory import apply_pickup
+from systems.inventory import apply_pickup, roll_zombie_loot
 from systems.progression import Progression
 from systems.horror_director import HorrorDirector
 from systems.horde_director import HordeDirector
@@ -38,6 +38,7 @@ from ui.journal_menu import JournalMenu
 from ui.settings_menu import SettingsMenu
 from ui.widgets import FontSet
 from ui.loading_screen import LoadingScreen
+from engine.cinematic import play_intro_cinematic
 
 
 def _ease(t: float) -> float:
@@ -250,6 +251,7 @@ class Game:
     def start_new(self) -> None:
         # Fade out of whatever screen we are on into the loading interstitial
         # so world generation never starts from a black or stale frame.
+        self.audio.stop_weather()
         self._crossfade(lambda: self.loading_screen.draw(
             self.screen, 0.0, "GENERATING A NEW WORLD"), duration=0.45)
         self._show_loading_screen("GENERATING A NEW WORLD")
@@ -354,6 +356,7 @@ class Game:
 
     # ------------------------------------------------------------------
     def load_game(self) -> bool:
+        self.audio.stop_weather()
         self._crossfade(lambda: self.loading_screen.draw(
             self.screen, 0.0, "RESTORING YOUR LAST JOURNEY"), duration=0.45)
         self._show_loading_screen("RESTORING YOUR LAST JOURNEY")
@@ -411,6 +414,7 @@ class Game:
         self.survival.stamina = float(sd.get("stamina", 100.0))
         self.survival.scrap = int(sd.get("scrap", 0))
         self.survival.flashlight_battery = float(sd.get("flashlight_battery", 100.0))
+        self.survival.sanity = max(0.0, min(100.0, float(sd.get("sanity", 100.0))))
         self.survival.battery_cells = int(sd.get("battery_cells", 2))
         self.survival.flashlight_on = bool(sd.get("flashlight_on", True))
         self.survival.medkits = max(0, min(9, int(sd.get("medkits", 1))))
@@ -458,6 +462,7 @@ class Game:
         self.game_over = GameOver(*self.screen.get_size())
         self._run_records = self.save_manager.record_run(self.progression)
         self.audio.stop_music()
+        self.audio.stop_weather()
         # A lost run must not be offered as a resumable Continue save with
         # zero HP. Progress is saved only when the player deliberately
         # returns to the main menu while still alive.
@@ -498,6 +503,9 @@ class Game:
 
     def run(self) -> None:
         self._init_audio()
+        # The trailer plays once per launch, before startup loading and menu.
+        # A missing decoder or video file is non-fatal; the normal startup continues.
+        play_intro_cinematic(self.screen, self.running)
         self.loading_screen = LoadingScreen(*self.screen.get_size())
         self._show_loading_screen("INITIALIZING THE FOREST")
         # Prepare changed Python bytecode before entering the menu. This is
@@ -517,6 +525,29 @@ class Game:
             self._frame()
         self._save_user_settings()
         pygame.quit()
+
+    def _draw_game_cursor(self) -> None:
+        """Draw the in-game aiming reticle over the world, not over menus."""
+        if self.state != "playing":
+            return
+        x, y = pygame.mouse.get_pos()
+        surface = self.screen
+
+        # Dark under-stroke keeps the thin reticle readable over bright ground.
+        arms = (
+            ((x - 13, y), (x - 5, y)),
+            ((x + 5, y), (x + 13, y)),
+            ((x, y - 13), (x, y - 5)),
+            ((x, y + 5), (x, y + 13)),
+        )
+        for start, end in arms:
+            pygame.draw.line(surface, (8, 10, 11), start, end, 5)
+        for start, end in arms:
+            pygame.draw.line(surface, (225, 232, 222), start, end, 2)
+
+        pygame.draw.circle(surface, (8, 10, 11), (x, y), 4, 2)
+        pygame.draw.circle(surface, (190, 42, 36), (x, y), 2)
+        pygame.draw.circle(surface, (225, 232, 222), (x, y), 1)
 
     # ------------------------------------------------------------------
     def _frame(self) -> None:
@@ -539,10 +570,15 @@ class Game:
             steps += 1
         if prof.enabled:
             prof.record("simulation")
+        if self.state != "playing":
+            self.audio.set_walking(0.0)  # silent while paused or in menus
         if self.state == "menu":
             # Menu animations run on real frame time, not the fixed step.
             self.dt = max(frame_dt, 1e-4)
+        # Keep the operating-system pointer for menus; use our reticle in play.
+        pygame.mouse.set_visible(self.state != "playing")
         self._render()
+        self._draw_game_cursor()
         if prof.enabled:
             prof.record("render")
         # Work time excludes the intentional frame-cap wait. Auto quality
@@ -767,7 +803,7 @@ class Game:
             self.save_manager.save(self.player, self.progression,
                                    self.settings, self.survival,
                                    getattr(self, "journal", None))
-        self.audio.stop_rain()
+        self.audio.stop_weather()
         self.state = "menu"
         self.settings_menu = None
         self.pause_menu = None
@@ -802,8 +838,13 @@ class Game:
                               speed_scale=0.52 if crouching else 1.0)
         player.update(dt)
         player.z = self.wm.world.height_at(player.x, player.y) * config.TERRAIN_HEIGHT_SCALE
+        # Walking and crouching use the looping recording; running keeps the
+        # per-step footfalls.
+        walking = player.moving and not player.running
+        self.audio.set_walking((0.45 if crouching else 1.0) if walking else 0.0)
         if player.footstep_sound:
-            self.audio.play("footstep_run" if player.running else ("footstep_crouch" if crouching else "footstep_walk"))
+            if player.running or not self.audio.has_walk_loop:
+                self.audio.play("footstep_run" if player.running else ("footstep_crouch" if crouching else "footstep_walk"))
             if self.wm.controller:
                 self.wm.controller.emit_noise(
                     player.x, player.y,
@@ -820,7 +861,7 @@ class Game:
         # reload
         w = player.weapon
         if k[pygame.K_r] and w.start_reload():
-            self.audio.play("reload")
+            self.audio.play_reload(w.kind)
         # firing
         auto = w.fire_mode == "auto"
         if self.input.mouse_down and (auto or self.input.mouse_pressed):
@@ -833,11 +874,12 @@ class Game:
                     1.6 * w.noise_multiplier)
         elif self.input.mouse_pressed and w.is_empty():
             if w.start_reload():
-                self.audio.play("reload")
+                self.audio.play_reload(w.kind)
         # Weather masks hearing and visibility for this simulation step.
         self.wm.controller.rain_amount = (
             self.renderer.weather.rain_amount if self.renderer else 0.0)
         # zombies
+        self.wm.controller.sanity = self.survival.sanity if self.survival else 100.0
         self.wm.controller.update(dt)
         player.z = self.wm.world.height_at(player.x, player.y) * config.TERRAIN_HEIGHT_SCALE
         # Reward a clean escape with a short recovery window.
@@ -857,6 +899,11 @@ class Game:
             self.progression.on_kill(z, player)
             if self.survival is not None:
                 self.survival.add_scrap(1)
+            # Infected sometimes carry useful supplies. Keep the roll at the
+            # death event so a corpse can never generate duplicate loot.
+            loot_type = roll_zombie_loot(player.weapon.kind)
+            if loot_type is not None:
+                self.wm.spawn_cache(z.x, z.y, loot_type)
             if self.journal is not None:
                 self.journal.record_kill(z)
         self.wm.controller.zombies = [z for z in self.wm.controller.zombies
@@ -910,12 +957,20 @@ class Game:
         self._update_dynamic_music(player)
         self.wm.world.update(dt)
         self.particles.update(dt, self.wm.world)
-        # weather + flashlight battery (drives flicker / rain / fog visuals)
+        # weather + flashlight battery (drives flicker / rain / fog visuals).
+        # Around the pond the weather escalates into a thunderstorm; once the
+        # player leaves, the storm hold expires and both the visuals and the
+        # ambience beds ease away.
         if self.renderer is not None:
             self.renderer.set_battery(self.survival.flashlight_battery
                                      if self.survival else 100.0)
-            self.renderer.tick_weather(dt, self.wm.world)
-            self.audio.set_rain(self.renderer.weather.rain_amount)
+            near_pond = self.wm.world.near_pond(
+                player.x, player.y, config.STORM_POND_RADIUS)
+            self.renderer.tick_weather(dt, self.wm.world, player=player,
+                                       near_pond=near_pond)
+            weather = self.renderer.weather
+            self.audio.set_rain(weather.rain_amount)
+            self.audio.set_wind(weather.wind_audio)
         # camera follow
         cam.update(self.dt, player.x, player.y)
         # damage feedback pulse
@@ -1001,12 +1056,12 @@ class Game:
             # Settings can be opened directly from the main menu, before a
             # world/renderer exists. Keep the cinematic menu visible beneath
             # the settings overlay instead of leaving the display black.
-            self.audio.stop_rain()
+            self.audio.stop_weather()
             self._draw_menu_scene()
             if self.settings_menu is not None:
                 self.settings_menu.draw(self.screen, self.fonts)
         elif self.state not in ("playing", "paused"):
-            self.audio.stop_rain()
+            self.audio.stop_weather()
         if self.state == "menu":
             self._draw_menu_bg()
             self._draw_menu_scene()

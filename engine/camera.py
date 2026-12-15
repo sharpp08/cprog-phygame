@@ -22,6 +22,11 @@ class Camera:
         self.fx = 0.0
         self.fy = 0.0
         self.fz = 0.0
+        # Render-only shake offset. This never changes ``fx`` / ``fy`` and is
+        # cleared after each frame, so world positions, aiming, collisions and
+        # the camera's saved focus stay untouched by screen shake.
+        self.render_dx = 0.0
+        self.render_dy = 0.0
         self._minx = self._miny = 0.0
         self._maxx = self._maxy = config.MAP_W
 
@@ -53,16 +58,40 @@ class Camera:
         self.fy = target_y
         self._clamp()
 
+    # -- render-only shake offset --------------------------------------
+    def set_render_offset(self, dx: float, dy: float) -> None:
+        """Store a temporary render-only view offset.
+
+        The offset is owned by the renderer, which applies it once when it
+        blits the finished world surface onto the display (see
+        ``Renderer.render_frame``).  It is intentionally NOT added to
+        :meth:`world_to_screen` / :meth:`screen_to_world` so that the camera
+        projection stays a pure function of the world coordinates and the
+        camera focus.  Keeping the projection clean means cull bounds, tree
+        sway phases, water tiles and every other object renderer see exactly
+        the same, stable coordinates on every frame -- the only thing that
+        moves is the whole rendered world layer, shifted as one unit.
+        """
+        self.render_dx = float(dx)
+        self.render_dy = float(dy)
+
+    def clear_render_offset(self) -> None:
+        """Remove the temporary render offset (called after each frame)."""
+        self.render_dx = 0.0
+        self.render_dy = 0.0
+
     # ------------------------------------------------------------------
     def world_to_screen(self, x: float, y: float, z: float = 0.0) -> Tuple[float, float]:
-        sx = (x - y - self.fx + self.fy) * config.SCALE_X * self.zoom + self.sw / 2.0
+        sx = (x - y - self.fx + self.fy) * config.SCALE_X * self.zoom \
+            + self.sw / 2.0
         sy = (x + y - self.fx - self.fy) * config.SCALE_Y * self.zoom \
             - z * config.HEIGHT_SCALE * self.zoom + self.sh / 2.0
         return sx, sy
 
     def screen_to_world(self, sx: float, sy: float, z: float = 0.0) -> Tuple[float, float]:
         a = (sx - self.sw / 2.0) / (config.SCALE_X * self.zoom)
-        b = (sy - self.sh / 2.0 + z * config.HEIGHT_SCALE * self.zoom) / \
+        b = (sy - self.sh / 2.0
+             + z * config.HEIGHT_SCALE * self.zoom) / \
             (config.SCALE_Y * self.zoom)
         x = self.fx + (a + b) / 2.0
         y = self.fy + (b - a) / 2.0
@@ -87,7 +116,20 @@ class Camera:
 
     # -- aliases used by the renderer / game loop ---------------------
     def iso_to_screen(self, x: float, y: float, z: float = 0.0):
-        return self.world_to_screen(x, y, z)
+        """Whole-pixel projection used for drawing.
+
+        The camera origin and the world point are rounded *separately*, so
+        as the camera glides every static object steps by the same integer
+        amount.  Rounding the sum (or letting each blit truncate it) makes
+        neighbouring objects cross pixel boundaries on different frames and
+        twitch against each other.  :meth:`world_to_screen` stays exact.
+        """
+        sx = config.SCALE_X * self.zoom
+        sy = config.SCALE_Y * self.zoom
+        ox = round(self.sw / 2.0 - (self.fx - self.fy) * sx)
+        oy = round(self.sh / 2.0 - (self.fx + self.fy) * sy)
+        return (ox + round((x - y) * sx),
+                oy + round((x + y) * sy - z * config.HEIGHT_SCALE * self.zoom))
 
     def set_target(self, x: float, y: float) -> None:
         self.snap(x, y)
