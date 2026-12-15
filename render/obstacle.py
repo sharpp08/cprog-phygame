@@ -6,6 +6,7 @@ import math
 import pygame
 
 import config
+from engine import waterfall_art
 from render.renderers import scale_sprite, shadow_blit
 
 
@@ -47,8 +48,12 @@ class ObstacleRenderer:
                                      (int(cx), int(cy)), (int(ex), int(ey)),
                                      max(1, int(2 * scale)))
             return
-        spr = scale_sprite(r.assets.sprite(o.kind, o.variant),
-                           r._scaled_cache, r.cam.zoom * o.scale)
+        if o.kind == "waterfall":
+            frames = r.assets.waterfall_frames
+            base = frames[int(r.time * waterfall_art.FRAME_RATE) % len(frames)]
+        else:
+            base = r.assets.sprite(o.kind, o.variant)
+        spr = scale_sprite(base, r._scaled_cache, r.cam.zoom * o.scale)
         if o.kind == "tree" and r.quality >= 1:
             sway = int(round(math.sin(r.time * 1.15 +
                                       o.x * 0.63 + o.y * 0.41) * 1.25))
@@ -60,13 +65,15 @@ class ObstacleRenderer:
                 spr = moved
         cam = r.cam
         cx, cy = cam.iso_to_screen(o.x, o.y, 0.0)
-        if cx < -160 or cx > r.W + 160 or cy < -180 or cy > r.H + 80:
+        below = 320 if o.kind == "waterfall" else 80
+        if cx < -180 or cx > r.W + 180 or cy < -180 or cy > r.H + below:
             return
-        if o.kind in ("tree", "shrine", "waterfall", "ruin", "rock",
+        if o.kind in ("tree", "shrine", "ruin", "rock",
                       "cabin", "tent", "bunker", "relay"):
             width = 30 if o.kind in ("rock", "tent") else (
                 64 if o.kind == "cabin" else 48)
             shadow_blit(r, o.x, o.y, width, 70, o.z)
         oy = -o.z * config.SCALE_Z * cam.zoom
+        drop = waterfall_art.ANCHOR_DROP if o.kind == "waterfall" else 8
         r.screen.blit(spr, (cx - spr.get_width() / 2,
-                             cy - spr.get_height() + oy + 8 * cam.zoom))
+                             cy - spr.get_height() + oy + drop * cam.zoom))
