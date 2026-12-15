@@ -23,6 +23,7 @@ from typing import Dict, Tuple
 import pygame
 
 import config
+from engine.waterfall_art import build_waterfall_frames
 from render import flashlight_arm
 
 
@@ -255,7 +256,7 @@ class AssetManager:
         self.spr["path"] = self._ground_tile(
             (112, 105, 91), speckle_colors=[
                 (154, 145, 125), (75, 70, 62), (132, 121, 101)])
-        self.spr["water"] = self._ground_tile((52, 120, 132), False)
+        self.spr["water_tile"] = self._ground_tile((52, 120, 132), False)
         self.spr["water_edge"] = self._ground_tile((44, 96, 110), False)
         self.spr["rock"] = self._iso_block(
             cfg.TILE_W, cfg.TILE_H, 10,
@@ -436,7 +437,8 @@ class AssetManager:
                                  rr * 1.2))
         self.spr["bush"] = s
         self.spr["shrine"] = self._shrine()
-        self.spr["waterfall"] = self._waterfall()
+        self.waterfall_frames = build_waterfall_frames()
+        self.spr["waterfall"] = self.waterfall_frames[0]
         self.spr["ruin"] = self._ruin()
         self._build_landmarks()
 
@@ -626,30 +628,6 @@ class AssetManager:
                          (cx - 20, base_y + 15), 2)
         pygame.draw.line(s, (92, 83, 73), (cx + 24, base_y + 5),
                          (cx + 34, base_y + 13), 1)
-        return s
-
-    def _waterfall(self) -> pygame.Surface:
-        W, H = 84, 150
-        s = pygame.Surface((W, H), pygame.SRCALPHA)
-        cx = W / 2
-        top, bottom = 20, 130
-        sheet = (150, 210, 220, 210)
-        pygame.draw.polygon(s, sheet,
-                            [(cx - 26, top), (cx + 26, top),
-                             (cx + 34, bottom), (cx - 34, bottom)])
-        for i in range(5):
-            xx = cx - 20 + i * 10
-            pygame.draw.line(s, (230, 250, 255, 150),
-                            (xx, top + 6), (xx - 4, bottom - 4), 2)
-            pygame.draw.line(s, (255, 255, 255, 90),
-                            (xx + 2, top + 12), (xx - 2, bottom - 8), 1)
-        pygame.draw.ellipse(s, (200, 230, 235, 220),
-                            (cx - 30, top - 8, 60, 14))
-        for (ox, oy, rr) in ((-20, 0, 10), (0, 4, 12), (20, -2, 10),
-                             (-8, 8, 8), (10, 8, 8)):
-            pygame.draw.ellipse(s, (235, 250, 255, 160),
-                                (cx + ox - rr, bottom - 4 + oy - rr * 0.4,
-                                 rr * 2, rr))
         return s
 
     def _ruin(self) -> pygame.Surface:
