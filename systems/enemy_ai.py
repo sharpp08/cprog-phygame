@@ -3,6 +3,20 @@
 :class:`ZombieController` owns the live zombie list and drives each zombie's
 per-frame decision.  Pathfinding is delegated to :class:`systems.navigation.
 Navigation`, audio and particles are injected so this module stays testable.
+
+Aggression model
+----------------
+Every archetype keeps its own speed, damage, cooldown and attack personality
+(``config.ZOMBIE_TYPES``).  On top of that the controller applies a global
+:class:`config.AGGRESSION_TIERS` tier derived from the survivor's sanity:
+``calm`` -> ``alert`` -> ``hunting`` -> ``frenzy``.  Tiers only scale pursuit
+speed, perception, cooldowns, memory and hearing; base damage and HP are never
+touched.  A per-monster ``RAGE`` overdrive layers faster wind-ups on top of
+frenzy when the survivor is close, badly hurt or deeply broken.
+
+Attacks are committed telegraphs: the monster winds up (readable animation),
+deals damage exactly once at the strike frame, then recovers.  A line-of-sight
+raycast keeps claws from reaching through trees, rocks and walls.
 """
 from __future__ import annotations
 
@@ -19,6 +33,19 @@ if TYPE_CHECKING:
 class ZombieController:
     # Seconds each emergence style takes to fully materialise.
     _EMERGE_TIME = {"ground": 1.5, "fog": 2.1, "forest": 1.7}
+    # Reaches an attack may lunge past its nominal range (still LOS-checked).
+    _ATTACK_RANGE_SCALE = {
+        "swipe": 1.15, "lunge": 1.20, "heavy": 1.25, "crawl": 1.15,
+        "burst": 1.30, "call": 1.10, "cleave": 1.25, "ambush": 1.20,
+    }
+    # Styles that physically dash forward during their wind-up.
+    _LUNGE_STYLES = {"lunge": 1.55, "crawl": 1.30, "burst": 1.45,
+                     "ambush": 1.50}
+    # Base seconds between audible footsteps, per archetype.
+    _STEP_INTERVAL = {
+        "fast": 0.34, "crawler": 0.42, "stalker": 0.36, "exploder": 0.50,
+        "regular": 0.58, "screamer": 0.60, "armored": 0.78, "tank": 0.95,
+    }
 
     def __init__(self, grid, nav, w: int, h: int) -> None:
         self.grid = grid
@@ -29,6 +56,9 @@ class ZombieController:
         self._spawn_points: List[Tuple[int, int]] = []
         self._groan_timer = 0.0
         self.sanity = 100.0  # mirrored from SurvivalSystem once per simulation step
+        self.player_hp = 100.0  # mirrored from the player for RAGE conditions
+        self.aggression_level = 0
+        self.aggression_name = "calm"
         self._audio = None
         self._particles = None
         self._player = None
@@ -42,6 +72,7 @@ class ZombieController:
         self._ai_tick = 0
         self._lod_stride = 3
         self._lod_distance2 = 38.0 * 38.0
+        self._pressure_timer = random.uniform(22.0, 34.0)
 
     # ------------------------------------------------------------------
     def set_context(self, player, audio, particles,
@@ -60,6 +91,38 @@ class ZombieController:
         self.noise_radius = max(self.noise_radius, float(radius))
         self.noise_timer = max(self.noise_timer, float(duration))
 
+    # ------------------------------------------------------------------
+    def _tier(self) -> Tuple[int, dict]:
+        """Return ``(level, tier)`` for the current sanity.
+
+        Tiers are ordered by descending ``min_sanity`` so the first match is
+        the most intense tier the survivor currently qualifies for.
+        """
+        sanity = max(0.0, min(100.0, float(self.sanity)))
+        for index, tier in enumerate(config.AGGRESSION_TIERS):
+            if sanity >= tier["min_sanity"]:
+                self.aggression_level = index
+                self.aggression_name = tier["name"]
+                return index, tier
+        self.aggression_level = len(config.AGGRESSION_TIERS) - 1
+        self.aggression_name = config.AGGRESSION_TIERS[-1]["name"]
+        return self.aggression_level, config.AGGRESSION_TIERS[-1]
+
+    def _is_enraged(self, z, distance: float, level: int) -> bool:
+        if level < len(config.AGGRESSION_TIERS) - 1:
+            return False
+        return (self.player_hp <= config.MONSTER_RAGE_HP
+                or self.sanity <= config.MONSTER_RAGE_SANITY
+                or distance <= config.MONSTER_RAGE_DISTANCE)
+
+    def _player_isolated(self, p) -> bool:
+        """True when the survivor is outside every safe pocket."""
+        for sx, sy, radius in self.safe_zones:
+            if (p.x - sx) ** 2 + (p.y - sy) ** 2 <= radius * radius:
+                return False
+        return True
+
+    # ------------------------------------------------------------------
     def add_zombie(self, z, x: float, y: float, ztype: str = "regular",
                    emerge: bool = True, style: str = None,
                    duration: float = None) -> "Zombie":
@@ -108,6 +171,18 @@ class ZombieController:
                 return "forest"
         return "ground"
 
+    def _roll_ztype(self) -> str:
+        weights = [("regular", 0.40), ("fast", 0.19), ("tank", 0.08),
+                   ("crawler", 0.08), ("exploder", 0.06),
+                   ("screamer", 0.05), ("armored", 0.06), ("stalker", 0.08)]
+        r = random.random()
+        acc = 0.0
+        for name, w in weights:
+            acc += w
+            if r <= acc:
+                return name
+        return "regular"
+
     def spawn_random(self) -> Optional["Zombie"]:
         return self.spawn_near(random.choice(self._spawn_points)
                                if self._spawn_points else (2, 2))
@@ -121,18 +196,7 @@ class ZombieController:
                    key=lambda s: (s[0] - pos[0]) ** 2 + (s[1] - pos[1]) ** 2)
         x, y = best[0] + random.uniform(-0.5, 0.5), \
             best[1] + random.uniform(-0.5, 0.5)
-        weights = [("regular", 0.40), ("fast", 0.19), ("tank", 0.08),
-                   ("crawler", 0.08), ("exploder", 0.06),
-                   ("screamer", 0.05), ("armored", 0.06), ("stalker", 0.08)]
-        r = random.random()
-        acc = 0.0
-        ztype = "regular"
-        for name, w in weights:
-            acc += w
-            if r <= acc:
-                ztype = name
-                break
-        z = self.add_zombie(None, x, y, ztype)
+        z = self.add_zombie(None, x, y, self._roll_ztype())
         if self._audio:
             self._audio.play("zombie_groan")
         return z
@@ -146,21 +210,15 @@ class ZombieController:
         if self.noise_timer <= 0:
             self.noise_radius = 0.0
             self.noise_pos = None
-        # ambient groans
+        level, tier = self._tier()
+        # Ambient vocals are spaced by the current tier so a frenzy sounds
+        # denser without turning into a continuous loop.
         self._groan_timer -= dt
         if self._groan_timer <= 0 and self.zombies:
-            self._groan_timer = random.uniform(2.0, 4.0)
-            if self._audio:
-                audible = min(
-                    (z for z in self.zombies
-                     if z.alive and not z.spawning and z.ztype != "stalker"),
-                    key=lambda z: z.dist((p.x, p.y)), default=None)
-                if audible is not None and hasattr(self._audio, "play_spatial"):
-                    relative_x = (audible.x - p.x) - (audible.y - p.y)
-                    self._audio.play_spatial(
-                        "zombie_groan", relative_x, audible.dist((p.x, p.y)), 24.0)
-                elif audible is not None:
-                    self._audio.play("zombie_groan")
+            self._groan_timer = random.uniform(tier["growl_min"],
+                                               tier["growl_max"])
+            self._ambient_vocal(p)
+        self._update_pressure(dt, p)
         self._ai_tick += 1
         for z in self.zombies:
             # Still emerging: let the spawn cinematics run, no AI yet.
@@ -170,6 +228,9 @@ class ZombieController:
                 continue
             z._tx, z._ty = p.x, p.y
             z.update(dt)
+            # Footsteps carry distance information to the survivor.
+            if z.moving:
+                self._update_footsteps(z, p)
 
             # Level of detail: infected far beyond the camera only need a
             # decision every few frames. Their elapsed time is accumulated so
@@ -257,8 +318,11 @@ class ZombieController:
     def _behaviour(self, z, dt: float, p) -> None:
         if not z.alive:
             return
+        level, tier = self._tier()
         d = z.dist((p.x, p.y))
         sanity_pressure = 1.0 - max(0.0, min(100.0, self.sanity)) / 100.0
+        z.aggression_level = level
+        z.enraged = self._is_enraged(z, d, level)
         # temporary safe zone: lose trail while survivor hides in start camp
         if any(((p.x - sx) ** 2 + (p.y - sy) ** 2) <= radius ** 2
                for sx, sy, radius in self.safe_zones):
@@ -273,12 +337,14 @@ class ZombieController:
             z.apply_move(0.0, 0.0, dt, self.grid)
             return
 
-        # noise investigation
+        # noise investigation (hearing improves with tier and each type)
         noise_target = None
         if self.noise_pos is not None and self.noise_timer > 0:
             nd = ((z.x - self.noise_pos[0]) ** 2 +
                   (z.y - self.noise_pos[1]) ** 2) ** 0.5
-            masked_radius = self.noise_radius * (1.0 - 0.28 * self.rain_amount)
+            hearing = tier["hearing"] * float(z.spec.get("hearing", 1.0))
+            masked_radius = self.noise_radius * hearing * (
+                1.0 - 0.28 * self.rain_amount)
             if nd <= masked_radius:
                 noise_target = self.noise_pos
 
@@ -287,24 +353,55 @@ class ZombieController:
         z._scream_timer = max(0.0, getattr(z, "_scream_timer", 0.0) - dt)
         if can_see:
             z.last_known = (p.x, p.y)
-            z.search_timer = 3.5
-            z.suspicion = min(1.0, getattr(z, "suspicion", 0.0) + dt * 1.5)
+            z.search_timer = max(getattr(z, "search_timer", 0.0),
+                                 3.5 * tier["search"])
+            z.suspicion = min(1.0, getattr(z, "suspicion", 0.0)
+                              + dt * (1.5 + 0.35 * level))
             z.alerted = True
+            z._search_goal = None
             # group alert: nearby zombies react
-            self._alert_nearby(z, 6.0)
+            self._alert_nearby(z, 6.0 + 0.8 * level)
             if z.ztype == "screamer" and z._scream_timer <= 0.0:
-                z._scream_timer = 18.0
-                self._alert_nearby(z, 14.0)
-                if self._audio:
-                    self._audio.play("zombie_scream")
+                z._scream_timer = max(6.0, 18.0 - 3.0 * level)
+                self._alert_nearby(z, 14.0 + 2.0 * level)
+                self._play_voice(z, "zombie_scream", p, gain=1.0)
         else:
-            z.suspicion = max(0.0, getattr(z, "suspicion", 0.0) - dt * 0.4)
+            z.suspicion = max(0.0, getattr(z, "suspicion", 0.0)
+                              - dt * max(0.05, 0.40 - 0.09 * level))
             z.search_timer = max(0.0, getattr(z, "search_timer", 0.0) - dt)
+        # Loud actions raise suspicion and hand the pack the noise source as
+        # a search anchor, so a briefly unseen survivor is still hunted.
+        if noise_target is not None and not can_see:
+            z.suspicion = max(getattr(z, "suspicion", 0.0), 0.55)
+            z.alerted = True
+            if self.noise_radius >= 12.0:
+                z.last_known = noise_target
+                z.search_timer = max(getattr(z, "search_timer", 0.0),
+                                     2.2 * tier["search"])
+
+        # Committed attacks resolve on their own clock before a new decision.
+        if z.state == "attack":
+            self._update_attack(z, dt, p, sanity_pressure, tier, level)
+            return
+
+        # A monster adjacent to its prey may still be recovering; it holds
+        # and faces them instead of shoving through the player model.
+        if (can_see and d <= z.attack_range * 1.45
+                and z._attack_timer > 0.0):
+            z.state = "pursue"
+            z.face_target(p.x, p.y, dt, 8.0)
+            z.apply_move(0.0, 0.0, dt, self.grid)
+            return
+
+        reach = z.attack_range * self._ATTACK_RANGE_SCALE.get(
+            z.attack_style, 1.15)
+        if can_see and d <= reach and z._attack_timer <= 0.0:
+            self._begin_attack(z, p, tier, level, sanity_pressure)
+            self._update_attack(z, dt, p, sanity_pressure, tier, level)
+            return
 
         # state selection
-        if d <= z.attack_range and can_see:
-            z.state = "attack"
-        elif can_see:
+        if can_see:
             z.state = "pursue"
         elif noise_target is not None:
             z.state = "investigating"
@@ -314,27 +411,32 @@ class ZombieController:
             z.state = "investigating"
         elif z.search_timer > 0 and getattr(z, "last_known", None):
             z.state = "searching"
+        elif z.suspicion > 0.10 and getattr(z, "last_known", None):
+            z.state = "alert"
         elif z.wander_target is not None or z.repath_timer > 0:
             z.state = "wandering"
         else:
             z.state = "idle"
 
-        if z.state in ("pursue", "investigating", "searching", "stalking"):
+        if z.state in ("pursue", "investigating", "searching",
+                       "stalking", "alert"):
             z.repath_timer -= dt
             if z.state == "pursue":
-                # Different approach lanes reduce enemy stacking.
-                angle = (math.atan2(z.y - p.y, z.x - p.x)
-                         + getattr(z, "_flank_offset", 0.0))
-                radius = getattr(z, "_flank_radius", 0.9)
-                target = (p.x + math.cos(angle) * radius,
-                          p.y + math.sin(angle) * radius)
+                target = self._pursuit_target(z, p, tier, level, d)
             elif z.state == "investigating" and noise_target is not None:
                 target = noise_target
+            elif z.state == "searching":
+                target = self._search_goal_point(z, tier, level, dt)
             else:
                 target = getattr(z, "last_known", (p.x, p.y))
             if ((target[0] - z.x) ** 2 + (target[1] - z.y) ** 2) < 0.20:
                 z.apply_move(0.0, 0.0, dt, self.grid)
                 if z.state == "searching":
+                    # Keep sweeping the last-known area instead of freezing.
+                    z._search_goal = None
+                    z.search_timer = max(0.0, z.search_timer - dt * 1.5)
+                    z.repath_timer = 0.0
+                elif z.state == "investigating":
                     z.search_timer = max(0.0, z.search_timer - dt * 2.0)
                 return
             if z.repath_timer <= 0 or z.path is None:
@@ -350,45 +452,18 @@ class ZombieController:
             sx, sy = self._separation(z, dt)
             vx += sx * 0.9
             vy += sy * 0.9
-            spd_mult = 1.0 + 0.50 * sanity_pressure
-            if z.ztype == "crawler":
-                spd_mult = 0.85
-            elif z.state == "stalking":
-                spd_mult = 0.72
+            spd_mult = self._speed_multiplier(z, tier, level,
+                                              sanity_pressure, d)
             # As sanity collapses, pursuit becomes less coordinated and more
             # violent: infected weave unpredictably while closing the gap.
             if sanity_pressure > 0.25:
                 wobble = math.sin(self._ai_tick * 0.31 + z.x * 1.7 + z.y) \
-                         * 0.30 * sanity_pressure
+                         * (0.30 + 0.12 * level) * sanity_pressure
                 cs, sn = math.cos(wobble), math.sin(wobble)
                 vx, vy = vx * cs - vy * sn, vx * sn + vy * cs
             z.apply_move(vx, vy, dt, self.grid,
-                         speed_multiplier=spd_mult)
-        elif z.state == "attack":
-            z.apply_move(0.0, 0.0, dt, self.grid)
-            if z._attack_timer <= 0 and d <= z.attack_range * 1.2:
-                z._attack_timer = z.attack_cd * (1.0 - 0.28 * sanity_pressure)
-                dmg = z.damage * (1.0 + 0.20 * sanity_pressure)
-                # exploder deals extra damage up close and hurts itself
-                if z.ztype == "exploder" and d < 1.4:
-                    dmg *= 1.6
-                    z.hp -= 8
-                    if self._particles:
-                        self._particles.burst("smoke", z.x, z.y, 0.3, 10,
-                                              (160, 120, 60), speed=1.8,
-                                              life=0.5, upward=True)
-                    if z.hp <= 0:
-                        self.kill(z)
-                        return
-                p.take_damage(dmg)
-                if self._audio:
-                    self._audio.play("zombie_hit")
-                if self._particles:
-                    self._particles.burst(
-                        "blood", p.x, p.y, 0.4, 6, (150, 30, 30),
-                        speed=1.2, life=0.5, upward=True)
-            if d > z.attack_range * 1.5:
-                z.state = "pursue"
+                         speed_multiplier=spd_mult,
+                         accel_scale=1.0 + 0.22 * level)
         else:  # idle / wandering
             z.repath_timer -= dt
             if z.wander_target is None or z.repath_timer <= 0:
@@ -400,19 +475,210 @@ class ZombieController:
             if z.path:
                 vx, vy = self.nav.velocity(z, z.wander_target[0],
                                             z.wander_target[1])
-                z.apply_move(vx * 0.45, vy * 0.45, dt, self.grid)
+                # Calm packs amble; once sanity breaks they roam with purpose.
+                wander_speed = 0.45 + 0.10 * level
+                z.apply_move(vx * wander_speed, vy * wander_speed,
+                             dt, self.grid)
 
+    # ------------------------------------------------------------------
+    def _pursuit_target(self, z, p, tier, level, distance):
+        """Steer to a flanking slot rather than directly onto the survivor."""
+        bearing = math.atan2(z.y - p.y, z.x - p.x)
+        lane = max(-1.0, min(1.0,
+                             getattr(z, "_flank_offset", 0.0) / 0.6283))
+        spread = float(z.spec.get("flank", 0.55)) * (
+            0.80 + 0.35 * level) * (tier["flank"] / 0.55)
+        spread = max(0.15, min(1.20, spread))
+        angle = bearing + lane * spread
+        radius = getattr(z, "_flank_radius", 0.9)
+        if z.ztype == "stalker":
+            flashlight = bool(getattr(p, "flashlight_on", True))
+            vulnerable = (bool(getattr(p, "crouching", False))
+                          or not flashlight
+                          or getattr(p, "hp", 100.0) <= 50.0
+                          or self.sanity <= 40.0)
+            if vulnerable:
+                radius = max(0.7, radius * 0.72)
+            else:
+                # Circle at a standoff distance; back off if it drifted close.
+                radius = 4.2 + 0.5 * abs(lane)
+                if distance < 3.0:
+                    radius = 5.0
+        elif z.ztype == "screamer":
+            radius = max(0.8, radius)
+        return p.x + math.cos(angle) * radius, p.y + math.sin(angle) * radius
 
+    def _speed_multiplier(self, z, tier, level, sanity_pressure, distance):
+        hunt = float(z.spec.get("chase", 1.0)) * tier["speed"]
+        hunt *= 1.0 + 0.16 * sanity_pressure
+        state = z.state
+        if state == "stalking":
+            hunt *= 0.62
+        elif state == "alert":
+            hunt *= 0.35
+        elif state == "investigating":
+            hunt *= 0.92
+        elif state == "searching":
+            hunt *= 0.82
+        elif state == "pursue" and distance < 6.0:
+            hunt *= 1.04 + 0.03 * level
+        if z.enraged:
+            hunt *= 1.12
+        if z.ztype == "screamer" and self._screamer_emboldened(z, distance):
+            hunt *= 1.25
+        return max(0.1, min(2.0, hunt))
+
+    def _screamer_emboldened(self, z, distance: float) -> bool:
+        """A screamer turns on the survivor when it has no pack to hide behind."""
+        if not self._player_isolated(self._player):
+            return False
+        if distance > 12.0:
+            return False
+        allies = sum(
+            1 for other in self.zombies
+            if other is not z and other.alive
+            and not getattr(other, "spawning", False)
+            and other.dist((z.x, z.y)) < 8.0)
+        return allies == 0
+
+    # ------------------------------------------------------------------
+    def _begin_attack(self, z, p, tier, level, sanity_pressure) -> None:
+        windup = z.attack_windup * tier["windup"]
+        recover = z.attack_recover
+        if z.enraged:
+            windup *= 0.85
+            recover *= 0.72
+        z.begin_attack(windup, recover)
+        z._tx, z._ty = p.x, p.y
+        z.face_target(p.x, p.y, 0.1, strength=20.0)
+        # A short vocal telegraph on some attacks; never every swing.
+        if z._voice_timer <= 0.0:
+            z._voice_timer = random.uniform(2.6, 5.5)
+            if random.random() < 0.55:
+                sfx = getattr(self._audio, "sfx", {}) if self._audio else {}
+                name = ("zombie_growl" if z.enraged and "zombie_growl" in sfx
+                        else "zombie_groan")
+                self._play_voice(z, name, p, gain=0.45)
+
+    def _update_attack(self, z, dt, p, sanity_pressure, tier, level) -> None:
+        """Drive a committed attack: wind-up, one strike, recovery."""
+        z.face_target(p.x, p.y, dt, 11.0)
+        style = z.attack_style
+        dashing = (style in self._LUNGE_STYLES
+                   and not z.attack_struck
+                   and z.attack_t < z.attack_windup)
+        if dashing:
+            dx, dy = p.x - z.x, p.y - z.y
+            length = math.hypot(dx, dy)
+            if length > 0.2:
+                dash = self._LUNGE_STYLES[style] * (1.0 + 0.10 * level)
+                z.apply_move(dx / length, dy / length, dt, self.grid,
+                             speed_multiplier=dash, accel_scale=1.7)
+            else:
+                z.apply_move(0.0, 0.0, dt, self.grid)
+        else:
+            z.apply_move(0.0, 0.0, dt, self.grid)
+
+        if not z.attack_struck and z.attack_t >= z.attack_windup:
+            z.attack_struck = True
+            self._resolve_attack(z, p, sanity_pressure, level)
+            if not z.alive:
+                return
+
+        if z.attack_t >= z.attack_windup + z.attack_recover:
+            z.state = "pursue"
+            z.attack_struck = False
+            cooldown = z.attack_cd * tier["attack_cd"]
+            if z.enraged:
+                cooldown *= 0.82
+            z._attack_timer = max(z._attack_timer, cooldown)
+
+    def _resolve_attack(self, z, p, sanity_pressure, level) -> None:
+        """Apply at most one hit, behind a wall/cover check."""
+        style = z.attack_style
+        reach = z.attack_range * self._ATTACK_RANGE_SCALE.get(style, 1.15)
+        distance = z.dist((p.x, p.y))
+        if distance > reach:
+            return
+        if not self._line_clear(z.x, z.y, p.x, p.y):
+            # The survivor slipped behind a trunk or wall: no damage through it.
+            return
+        damage = z.damage * (1.0 + 0.20 * sanity_pressure)
+        if style == "burst" and distance < 1.6:
+            damage *= 1.6
+        p.take_damage(damage)
+        self._play_voice(z, "zombie_hit", p, gain=0.9)
+        if self._particles:
+            self._particles.burst(
+                "blood", p.x, p.y, 0.4, 6 if style != "heavy" else 9,
+                (150, 30, 30), speed=1.2, life=0.5, upward=True)
+        if style == "burst":
+            self._explode(z, p)
+        elif style in ("heavy", "cleave") and self._particles:
+            self._particles.burst(
+                "smoke", z.x, z.y, 0.2, 3, (90, 88, 80),
+                speed=0.5, life=0.5, size=4.0, upward=True)
+
+    def _explode(self, z, p) -> None:
+        """One-shot detonation for the exploder archetype."""
+        if self._particles:
+            self._particles.burst("smoke", z.x, z.y, 0.5, 14, (160, 120, 60),
+                                  speed=1.8, life=0.6, upward=True)
+            self._particles.burst("spark", z.x, z.y, 0.7, 18, (255, 170, 70),
+                                  speed=2.4, life=0.5, size=4.0)
+        if self._audio:
+            self._audio.play("explosion")
+        # The blast also tears into other infected - pack positioning matters.
+        for other in self.zombies:
+            if other is z or not other.alive or getattr(other, "spawning", False):
+                continue
+            dd = other.dist((z.x, z.y))
+            if dd <= 2.4:
+                other.on_hit(28.0 * (1.0 - 0.5 * dd / 2.4), None,
+                             knock_dir=(other.x - z.x, other.y - z.y))
+        z.hp = 0
+        z.alive = False
+        z.spawning = False
+        z.state = "dead"
+        z.death_stagger = 0.4
+        z._corpse_t = 0.9
+
+    # ------------------------------------------------------------------
+    def _search_goal_point(self, z, tier, level, dt):
+        """Pick successive points around the last-known position."""
+        z._search_retarget = max(0.0,
+                                 getattr(z, "_search_retarget", 0.0) - dt)
+        goal = getattr(z, "_search_goal", None)
+        lk = getattr(z, "last_known", (z.x, z.y))
+        stale = (goal is None or z._search_retarget <= 0.0
+                 or ((goal[0] - z.x) ** 2 + (goal[1] - z.y) ** 2) < 0.25)
+        if stale:
+            radius = (float(z.spec.get("search_radius", 2.6))
+                      + 0.7 * level) * (tier["search"] ** 0.5)
+            angle = random.uniform(0.0, math.tau)
+            px = lk[0] + math.cos(angle) * random.uniform(0.4, radius)
+            py = lk[1] + math.sin(angle) * random.uniform(0.4, radius)
+            if self.grid.is_blocked(int(px), int(py)):
+                px, py = lk
+            z._search_goal = (px, py)
+            z._search_retarget = random.uniform(1.1, 2.0)
+        return z._search_goal
+
+    # ------------------------------------------------------------------
     def _can_see_player(self, z, player, distance=None) -> bool:
         """Check range, stealth, weather and solid geometry before detection."""
         distance = z.dist((player.x, player.y)) if distance is None else distance
         flashlight = bool(getattr(player, "flashlight_on", True))
         crouching = bool(getattr(player, "crouching", False))
         ztype = getattr(z, "ztype", "regular")
+        level, tier = self._tier()
         sanity_pressure = 1.0 - max(0.0, min(100.0, self.sanity)) / 100.0
         # At critical sanity the infected seem to sense the survivor through
         # darkness, overriding their normal reduced vision without a lamp.
         range_scale = (1.12 if flashlight else 0.68) + 0.75 * sanity_pressure
+        range_scale *= tier["detect"]
+        if getattr(z, "enraged", False):
+            range_scale *= 1.06
         if crouching:
             # Stalkers hunt low to the ground and are far less fooled by a
             # crouched silhouette than the shambling archetypes.
@@ -423,11 +689,16 @@ class ZombieController:
         range_scale *= 1.0 - 0.18 * max(0.0, min(1.0, self.rain_amount))
         if distance >= z.detect * range_scale:
             return False
+        return self._line_clear(z.x, z.y, player.x, player.y)
+
+    def _line_clear(self, x1: float, y1: float, x2: float, y2: float) -> bool:
+        """True when no solid tile blocks the segment (sight and melee)."""
+        distance = math.hypot(x2 - x1, y2 - y1)
         steps = max(1, int(distance / 0.45))
         for index in range(1, steps):
             t = index / steps
-            x = z.x + (player.x - z.x) * t
-            y = z.y + (player.y - z.y) * t
+            x = x1 + (x2 - x1) * t
+            y = y1 + (y2 - y1) * t
             if self.grid.is_blocked(int(x), int(y)):
                 return False
         return True
@@ -448,6 +719,7 @@ class ZombieController:
                 z.search_timer = max(getattr(z, "search_timer", 0.0), 2.0)
                 z.suspicion = max(getattr(z, "suspicion", 0.0), 0.5)
                 z.alerted = True
+                z._search_goal = None
                 if z.state in ("idle", "wandering"):
                     z.state = "investigating"
 
@@ -458,6 +730,90 @@ class ZombieController:
             if not self.grid.is_blocked(tx, ty):
                 return tx, ty
         return int(z.x), int(z.y)
+
+    # ------------------------------------------------------------------
+    # Audio feedback
+    # ------------------------------------------------------------------
+    def _play_voice(self, z, name: str, p, gain: float = 1.0) -> None:
+        """Spatially play a monster vocal without ever spamming it."""
+        audio = self._audio
+        if audio is None or name not in getattr(audio, "sfx", {}):
+            return
+        distance = z.dist((p.x, p.y))
+        if hasattr(audio, "play_spatial"):
+            relative_x = (z.x - p.x) - (z.y - p.y)
+            # Attenuate by pushing the perceived distance further out.
+            audio.play_spatial(name, relative_x,
+                               distance + (1.0 - gain) * 12.0, 28.0)
+        else:
+            audio.play(name)
+
+    def _ambient_vocal(self, p) -> None:
+        """Sparse distant growls that communicate where the pack is."""
+        nearest = None
+        nearest_d = 1e9
+        for z in self.zombies:
+            if not z.alive or getattr(z, "spawning", False):
+                continue
+            d = z.dist((p.x, p.y))
+            if d > 40.0:
+                continue
+            if d < nearest_d:
+                nearest, nearest_d = z, d
+        if nearest is None:
+            return
+        audio = self._audio
+        sfx = getattr(audio, "sfx", {}) if audio is not None else {}
+        name = "zombie_groan"
+        if nearest.enraged and "zombie_growl" in sfx:
+            name = "zombie_growl"
+        elif nearest.ztype == "screamer" and random.random() < 0.18:
+            name = "zombie_scream"
+        self._play_voice(nearest, name, p, gain=0.75)
+
+    def _update_footsteps(self, z, p) -> None:
+        if z._step_timer > 0.0:
+            return
+        base = self._STEP_INTERVAL.get(z.ztype, 0.6)
+        pace = max(0.6, min(1.8, 0.6 + z._actual_speed * 0.45))
+        z._step_timer = base / pace * random.uniform(0.9, 1.1)
+        audio = self._audio
+        if audio is None or "zombie_step" not in getattr(audio, "sfx", {}):
+            return
+        distance = z.dist((p.x, p.y))
+        if distance > 20.0:
+            return
+        relative_x = (z.x - p.x) - (z.y - p.y)
+        if hasattr(audio, "play_spatial"):
+            audio.play_spatial("zombie_step", relative_x, distance, 20.0)
+        else:
+            audio.play("zombie_step")
+
+    # ------------------------------------------------------------------
+    def _update_pressure(self, dt: float, p) -> None:
+        """Low-sanity reinforcements from a distant lane (bounded)."""
+        self._pressure_timer = max(0.0, self._pressure_timer - dt)
+        if self._pressure_timer > 0.0:
+            return
+        self._pressure_timer = random.uniform(*config.MONSTER_PRESSURE_INTERVAL)
+        if self.sanity > config.MONSTER_PRESSURE_MIN_SANITY:
+            return
+        if not self._spawn_points:
+            return
+        alive = [z for z in self.zombies
+                 if z.alive and not getattr(z, "spawning", False)]
+        cap = int(config.ZOMBIE_MAX_ACTIVE * config.MONSTER_PRESSURE_COUNT_CAP)
+        if len(alive) >= cap:
+            return
+        nearest = min((z.dist((p.x, p.y)) for z in alive), default=999.0)
+        if nearest < 14.0:
+            return
+        far = max(self._spawn_points,
+                  key=lambda s: (s[0] - p.x) ** 2 + (s[1] - p.y) ** 2)
+        if math.hypot(far[0] - p.x, far[1] - p.y) < \
+                config.MONSTER_PRESSURE_MIN_DISTANCE:
+            return
+        self.add_zombie(None, float(far[0]), float(far[1]), self._roll_ztype())
 
     # ------------------------------------------------------------------
     def kill(self, z) -> int:

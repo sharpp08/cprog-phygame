@@ -34,6 +34,22 @@ class Zombie(Entity):
         self.attack_range = spec["range"]
         self.attack_cd = spec["attack_cd"]
         self.score = spec["score"]
+        # Per-archetype attack personality (see config.ZOMBIE_TYPES). The
+        # controller starts an attack and resolves the single damaging hit
+        # once, after this telegraph window, so hits can never repeat per
+        # frame and the wind-up pose lines up with the strike animation.
+        self.attack_style = spec.get("attack_style", "swipe")
+        self.attack_windup = float(spec.get("windup", 0.36))
+        self.attack_recover = float(spec.get("recover", 0.42))
+        self.attack_t = 0.0
+        self.attack_struck = False
+        self.attack_serial = 0
+        self.aggression_level = 0     # mirrored from the controller tier
+        self.enraged = False          # frenzy overdrive condition
+        self._voice_timer = random.uniform(1.5, 4.5)
+        self._step_timer = random.uniform(0.2, 0.5)
+        self._search_goal = None
+        self._search_retarget = 0.0
 
         self.state = "idle"          # idle | pursue | investigate | attack
         self._attack_timer = 0.0
@@ -48,7 +64,6 @@ class Zombie(Entity):
         # crowd never loops through identical poses in lockstep.
         self._idle_anim_rate = random.uniform(0.88, 1.42)
         self._idle_anim_offset = random.uniform(0.0, 4.0 / self._idle_anim_rate)
-        self._attack_anim_rate = random.uniform(1.45, 2.05)
         self.hit_flash = 0.0
         self._actual_speed = 0.0
         self._action_phase = 0.0
@@ -151,8 +166,38 @@ class Zombie(Entity):
             return True
         return False
 
+    # ------------------------------------------------------------------
+    def begin_attack(self, windup: float = None, recover: float = None) -> None:
+        """Enter a telegraphed attack with one damaging window.
+
+        The controller drives the strike; this only resets the timers and the
+        pose clock so the wind-up animation always precedes the hit.
+        """
+        self.attack_serial += 1
+        self.attack_t = 0.0
+        self.attack_struck = False
+        self.attack_windup = max(0.08, float(
+            self.attack_windup if windup is None else windup))
+        self.attack_recover = max(0.05, float(
+            self.attack_recover if recover is None else recover))
+        self.state = "attack"
+        self.moving = False
+        self._action_phase = 0.0
+        self._set_anim_state("attack")
+
+    def face_target(self, tx: float, ty: float, dt: float,
+                    strength: float = 10.0) -> None:
+        """Turn toward a point using the same screen-space facing as movement."""
+        screen_dx = (tx - self.x) - (ty - self.y)
+        if abs(screen_dx) <= 1e-5:
+            return
+        target = -1.0 if screen_dx < 0.0 else 1.0
+        blend = 1.0 - math.exp(-max(0.1, strength) * max(0.0, dt))
+        self.facing += (target - self.facing) * blend
+
     def apply_move(self, vx: float, vy: float, dt: float, grid,
-                   speed_multiplier: float = 1.0) -> None:
+                   speed_multiplier: float = 1.0,
+                   accel_scale: float = 1.0) -> None:
         """Move with archetype-specific inertia; gait follows resolved travel.
 
         AI supplies a desired direction, not a teleport velocity.  This method
@@ -214,6 +259,10 @@ class Zombie(Entity):
         }
         response = accel_rates.get(self.ztype, 6.0) if has_target else \
                    brake_rates.get(self.ztype, 6.0)
+        # Hunting aggression sharpens the acceleration curve so a detected
+        # survivor is reached sooner; braking is left alone for weighty feel.
+        if has_target:
+            response *= max(0.5, min(2.0, float(accel_scale)))
         desired_vx = direction_x * target_speed
         desired_vy = direction_y * target_speed
         old_vx, old_vy = self._velocity
@@ -323,6 +372,8 @@ class Zombie(Entity):
         dt = max(0.0, min(float(dt), 0.1))
         self._attack_timer = max(0.0, self._attack_timer - dt)
         self.hit_flash = max(0.0, self.hit_flash - dt)
+        self._voice_timer = max(0.0, self._voice_timer - dt)
+        self._step_timer = max(0.0, self._step_timer - dt)
 
         # Cinematic spawn first: the body rises, then control passes to AI.
         if self.spawning:
@@ -344,6 +395,9 @@ class Zombie(Entity):
             self.frame_index = self.death_fall % 3
             return
 
+        if self.state == "attack":
+            self.attack_t += dt
+
         # Advance the body sway.  The gait itself advances in apply_move,
         # driven by actual displacement, so idle zombies keep their feet
         # planted instead of cycling in place.
@@ -354,8 +408,20 @@ class Zombie(Entity):
             state = "hit"
         elif self.state == "attack":
             state = "attack"
-            self._action_phase = (
-                self._action_phase + dt * self._attack_anim_rate) % 1.0
+            # The pose clock is the attack clock: frames 0-2 wind up, frame 3
+            # is the strike (the exact frame the controller may deal damage),
+            # then the body settles through 2 -> 1 while recovering.
+            windup = max(0.05, self.attack_windup)
+            recover = max(0.05, self.attack_recover)
+            if self.attack_t <= windup:
+                progress = min(1.0, self.attack_t / windup)
+                self._action_phase = progress
+                self.frame_index = min(3, int(progress * 4))
+            else:
+                settle = min(1.0, (self.attack_t - windup) / recover)
+                self._action_phase = 1.0
+                self.frame_index = 3 if settle < 0.30 else (
+                    2 if settle < 0.65 else 1)
         elif self.moving:
             # Every infected archetype has a distinct run cycle. Heavy types
             # need a higher speed ratio before their lumbering sprint engages;
@@ -369,13 +435,13 @@ class Zombie(Entity):
         if state in ("walk", "run"):
             self.frame_index = int(self._gait * 8) % 8
         elif state == "attack":
-            # Attack wind-up cycles on its own clock so the lunge reads
-            # clearly even though the body is stationary.
-            self.frame_index = int(self._action_phase * 4) % 4
+            pass  # pose already chosen from the attack clock above
         elif state == "idle":
             self.anim_timer += dt
-            self.frame_index = int(
-                self.anim_timer * self._idle_anim_rate) % 4
+            # Aggressive idles breathe faster, signalling a wound-up pack
+            # without inventing sprite frames the asset set does not contain.
+            rate = self._idle_anim_rate * (1.0 + 0.22 * self.aggression_level)
+            self.frame_index = int(self.anim_timer * rate) % 4
         else:
             self.frame_index = 0
 

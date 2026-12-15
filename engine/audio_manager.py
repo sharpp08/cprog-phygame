@@ -163,6 +163,29 @@ class AudioManager:
         sig = self._noise(n) * self._decay(n, 18)
         self.sfx["zombie_hit"] = _f32_to_sound(self._lp(sig, 0.4) * 0.8)
 
+        # Low, guttural pursuit growl used once frenzy/rage engages. It is
+        # generated here (like the other fallbacks) so no extra asset files
+        # are required; recognised monster files still override the groan.
+        n = int(r * 1.35)
+        t = np.arange(n) / r
+        f0 = np.linspace(96.0, 54.0, n)
+        ph = 2 * np.pi * np.cumsum(f0) / r
+        growl = np.tanh(np.sin(ph) * 2.4)
+        growl *= (0.55 + 0.45 * np.sin(2 * np.pi * 6.5 * t))
+        growl *= np.sin(np.pi * t / 1.35) ** 1.4
+        growl += self._lp(self._noise(n), 0.09) * 0.30
+        self.sfx["zombie_growl"] = _f32_to_sound(
+            growl / max(1.0, np.max(np.abs(growl))) * 0.8)
+
+        # Soft creature footfall: distance cues without a looping sample.
+        n = int(r * 0.24)
+        t = np.arange(n) / r
+        thud = np.sin(2 * np.pi * 52.0 * t) * self._decay(n, 24.0)
+        scuff = self._lp(self._noise(n), 0.22) * self._decay(n, 30.0) * 0.45
+        step = thud + scuff
+        self.sfx["zombie_step"] = _f32_to_sound(
+            step / max(1.0, np.max(np.abs(step))) * 0.55)
+
         # Restrained heartbeat and exhausted breathing cues.
         n = int(r * 0.72)
         t = np.arange(n) / r

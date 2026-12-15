@@ -7,7 +7,7 @@
 
 > **Development status:** Active development. Features documented here reflect the current project implementation; balance, assets, and controls may change as development continues.
 >
-> **Latest documented update:** December 14, 2026 — sanity and infected aggression, weighted zombie loot, intro cinematic, custom gameplay cursor, and monster audio. See [Latest Update and Known Issues](#latest-update-and-known-issues).
+> **Latest documented update:** December 15, 2026 — real-time in-engine opening cinematic, plus sanity and infected aggression, weighted zombie loot, custom gameplay cursor, and monster audio. See [Latest Update and Known Issues](#latest-update-and-known-issues).
 
 ---
 
@@ -241,9 +241,9 @@ The infected also have distinct movement cycles and animation styles suited to t
 - **Settings** opens the configuration screen.
 - **Exit** closes the game.
 
-The startup intro can play `WTWB_CINEMATIC_TRAILER.mp4` once before the menu. Press a key or mouse button to skip it. The game continues to the menu if the video or optional video playback dependency is unavailable.
+The game opens with a real-time, in-engine cinematic rendered with the same forest, renderer, lighting, weather, and audio used in gameplay. It plays once per launch and fades directly into the main menu. Press **Esc** or **Space** to skip it. The sequence is assembled from project assets, so it also continues to the menu when optional audio or sprite files are missing.
 
-A loading screen is shown during world initialization, followed by a transition into the menu/game presentation.
+A loading screen is shown while startup assets are prepared, followed by the opening cinematic and the main menu presentation.
 
 ### Settings
 
@@ -275,16 +275,22 @@ The renderer combines cached procedural assets with atmospheric effects designed
 - Quality presets that scale visual effects for different hardware.
 - Direct software rendering without GLSL, OpenGL, ModernGL, or full-screen post-processing.
 
-The HUD is rendered after the cinematic scene effects so that gameplay information remains readable.
+The HUD is rendered after the atmospheric scene effects so that gameplay information remains readable.
 
 ## Latest Update and Known Issues
+
+### December 15, 2026 — real-time opening cinematic
+
+- Replaced the optional pre-rendered MP4 startup trailer with a real-time, in-engine opening cinematic. It reuses the playable forest world, renderer, dynamic lighting, weather, character and infected sprites, and audio manager.
+- The sequence runs for about 41 seconds across seven scenes: darkness and forest reveal, the forgotten forest, an infected silhouette, the shrine, a flashlight reveal and monster impact, the title reveal, and a cross-fade into the main menu.
+- **Esc** or **Space** skips the sequence immediately. The cinematic plays once per launch and does not replay when returning to the menu from a run.
+- Removed the obsolete trailer pipeline (`cinematic/`, `make_cinematic.py`, and `WTWB_CINEMATIC_TRAILER.mp4`) and the optional `ffpyplayer` playback dependency.
 
 ### December 14, 2026 — gameplay and presentation updates
 
 - Added a sanity meter to the gameplay HUD. Sanity drains while the flashlight is off and recovers while it is on; the value is included in run saves and restored when continuing a run. Older saves without a sanity field start at full sanity.
 - Connected sanity to infected behavior. As sanity falls, infected pursue faster, move less predictably, detect the survivor from farther away, and attack more frequently and forcefully. The HUD displays escalating warnings at low and critical sanity.
 - Added chance-based loot to defeated infected: a 58% drop chance, with weapon-matched ammunition, flashlight cells, and medkits selected using the configured weights.
-- Added the optional startup trailer `WTWB_CINEMATIC_TRAILER.mp4`; it can be skipped with a key or mouse click. If the video or playback dependency is unavailable, startup continues without the cinematic.
 - Added a custom aiming cursor while playing; the normal operating-system pointer is retained in menus.
 - Added custom zombie groan and Screamer vocal assets with synthesized fallback sounds. Zombie sound playback is reduced relative to the other sound effects.
 

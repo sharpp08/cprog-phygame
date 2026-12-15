@@ -165,45 +165,107 @@ ZOMBIE_TYPES = {
         "hp": 60, "speed": 1.6, "damage": 10, "attack_cd": 0.9,
         "range": 1.0, "color": (110, 140, 90), "score": 10,
         "radius": 0.42, "detect": 11.0, "label": "Standard Zombie",
+        # Personality: a relentless, simple melee hunter.
+        "attack_style": "swipe", "chase": 1.18, "windup": 0.36,
+        "recover": 0.42, "flank": 0.55, "search_radius": 2.6,
+        "hearing": 1.00,
     },
     "fast": {
         "hp": 34, "speed": 3.3, "damage": 8, "attack_cd": 0.6,
         "range": 1.0, "color": (150, 120, 80), "score": 18,
         "radius": 0.38, "detect": 15.0, "label": "Runner Zombie",
+        # Personality: closes distance immediately and lunges.
+        "attack_style": "lunge", "chase": 1.32, "windup": 0.22,
+        "recover": 0.30, "flank": 0.75, "search_radius": 3.4,
+        "hearing": 1.15,
     },
     "tank": {
         "hp": 240, "speed": 0.9, "damage": 26, "attack_cd": 1.4,
         "range": 1.25, "color": (70, 95, 70), "score": 45,
         "radius": 0.6, "detect": 12.0, "label": "Tank Zombie",
+        # Personality: slow pressure and a heavy, heavily telegraphed blow.
+        "attack_style": "heavy", "chase": 1.05, "windup": 0.68,
+        "recover": 0.85, "flank": 0.25, "search_radius": 2.0,
+        "hearing": 0.90,
     },
     "crawler": {
         "hp": 45, "speed": 1.2, "damage": 12, "attack_cd": 0.8,
         "range": 0.95, "color": (120, 105, 70), "score": 22,
         "radius": 0.36, "detect": 9.0, "label": "Crawler Zombie",
+        # Personality: low, erratic approach with a short scraping lunge.
+        "attack_style": "crawl", "chase": 1.20, "windup": 0.26,
+        "recover": 0.40, "flank": 1.00, "search_radius": 3.0,
+        "hearing": 1.05,
     },
     "exploder": {
         "hp": 50, "speed": 1.9, "damage": 18, "attack_cd": 1.1,
         "range": 1.15, "color": (130, 150, 70), "score": 30,
         "radius": 0.4, "detect": 10.5, "label": "Exploder Zombie",
+        # Personality: rushes in, telegraphs a swelling hiss, then detonates.
+        "attack_style": "burst", "chase": 1.38, "windup": 0.55,
+        "recover": 0.20, "flank": 0.85, "search_radius": 2.6,
+        "hearing": 1.10,
     },
     "screamer": {
         "hp": 72, "speed": 1.25, "damage": 7, "attack_cd": 1.2,
         "range": 0.95, "color": (185, 175, 85), "score": 42,
         "radius": 0.4, "detect": 16.0, "label": "Screamer",
+        # Personality: pack lookout; dangerous once the survivor is isolated.
+        "attack_style": "call", "chase": 1.12, "windup": 0.30,
+        "recover": 0.55, "flank": 0.45, "search_radius": 3.2,
+        "hearing": 1.30,
     },
     "armored": {
         "hp": 165, "speed": 1.05, "damage": 18, "attack_cd": 1.25,
         "range": 1.1, "color": (85, 105, 125), "score": 38,
         "radius": 0.55, "detect": 10.5, "label": "Armored Zombie",
+        # Personality: plated bruiser; long wind-up leaves a real opening.
+        "attack_style": "cleave", "chase": 1.10, "windup": 0.58,
+        "recover": 0.75, "flank": 0.35, "search_radius": 2.4,
+        "hearing": 0.95,
     },
     "stalker": {
         "hp": 52, "speed": 2.0, "damage": 13, "attack_cd": 0.85,
         "range": 0.95, "color": (72, 88, 72), "score": 34,
         "radius": 0.38, "detect": 8.0, "label": "Stalker",
+        # Personality: keeps its distance, circles, then ambushes the weak.
+        "attack_style": "ambush", "chase": 1.30, "windup": 0.24,
+        "recover": 0.38, "flank": 1.35, "search_radius": 4.2,
+        "hearing": 1.20,
     },
 }
 ZOMBIE_START_COUNT = 12
 ZOMBIE_MAX_ACTIVE = 42
+
+# ---------------------------------------------------------------------------
+# Monster aggression (hunting intensity scales with the survivor's sanity)
+# ---------------------------------------------------------------------------
+# The first tier whose ``min_sanity`` is satisfied is active (highest first).
+# Multipliers never touch base damage or HP, so the combat/health systems stay
+# intact; only speed, senses, hesitation and pursuit memory escalate.
+AGGRESSION_TIERS = (
+    {"name": "calm", "min_sanity": 70.0, "speed": 1.00, "detect": 1.00,
+     "attack_cd": 1.00, "windup": 1.00, "search": 1.00, "hearing": 1.00,
+     "flank": 0.55, "growl_min": 2.6, "growl_max": 4.6},
+    {"name": "alert", "min_sanity": 40.0, "speed": 1.08, "detect": 1.12,
+     "attack_cd": 0.94, "windup": 0.92, "search": 1.35, "hearing": 1.22,
+     "flank": 0.80, "growl_min": 2.0, "growl_max": 3.7},
+    {"name": "hunting", "min_sanity": 20.0, "speed": 1.18, "detect": 1.28,
+     "attack_cd": 0.85, "windup": 0.82, "search": 1.75, "hearing": 1.40,
+     "flank": 1.05, "growl_min": 1.5, "growl_max": 2.9},
+    {"name": "frenzy", "min_sanity": 0.0, "speed": 1.30, "detect": 1.45,
+     "attack_cd": 0.74, "windup": 0.72, "search": 2.20, "hearing": 1.60,
+     "flank": 1.30, "growl_min": 1.0, "growl_max": 2.1},
+)
+# RAGE is a per-monster overdrive layered on the frenzy tier.
+MONSTER_RAGE_SANITY = 15.0
+MONSTER_RAGE_DISTANCE = 6.0
+MONSTER_RAGE_HP = 35.0
+# Low-sanity pressure: occasional reinforcements from a distant spawn lane.
+MONSTER_PRESSURE_MIN_SANITY = 45.0
+MONSTER_PRESSURE_INTERVAL = (28.0, 46.0)
+MONSTER_PRESSURE_MIN_DISTANCE = 22.0
+MONSTER_PRESSURE_COUNT_CAP = 0.6   # fraction of ZOMBIE_MAX_ACTIVE
 
 # ---------------------------------------------------------------------------
 # Pickups

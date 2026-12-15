@@ -38,7 +38,7 @@ from ui.journal_menu import JournalMenu
 from ui.settings_menu import SettingsMenu
 from ui.widgets import FontSet
 from ui.loading_screen import LoadingScreen
-from engine.cinematic import play_intro_cinematic
+from engine.cinematic import OpeningCinematic
 
 
 def _ease(t: float) -> float:
@@ -473,39 +473,58 @@ class Game:
         self._crossfade(self._render, duration=0.55)
 
     # ------------------------------------------------------------------
-    def _transition_loading_to_menu(self) -> None:
-        """Crossfade the animated forest interstitial into the finished menu."""
+    def _play_opening_cinematic(self) -> bool:
+        """Play the real-time opening sequence once per launch.
+
+        Returns True when it reached the menu transition on its own, False if
+        it was skipped, interrupted or could not start.
+        """
         if not self.running:
-            return
-        menu_frame = pygame.Surface(self.screen.get_size()).convert()
-        self._draw_menu_scene()
-        menu_frame.blit(self.screen, (0, 0))
+            return False
+        try:
+            cinematic = OpeningCinematic(
+                self.screen, self.assets, self.audio,
+                fonts=self.fonts,
+                quality=int(self.settings["quality"]),
+                menu_renderer=self._draw_menu_scene)
+        except Exception as exc:
+            print(f"[Cinematic] Could not start: {exc}")
+            return False
+
+        print("[Cinematic] Opening sequence playing (ESC / SPACE to skip)")
         clock = pygame.time.Clock()
-        started = pygame.time.get_ticks()
-        duration = 1400
-        while self.running:
-            if not self._pump_transition_events():
-                return
-            elapsed = (pygame.time.get_ticks() - started) / 1000.0
-            t = min(1.0, elapsed / (duration / 1000.0))
-            eased = _ease(t)
-            self.loading_screen.draw(
-                self.screen, elapsed, "ENTERING THE FOREST")
-            menu_frame.set_alpha(int(255 * eased))
-            self.screen.blit(menu_frame, (0, 0))
-            pygame.display.flip()
-            if t >= 1.0:
-                break
-            clock.tick(45)
-        menu_frame.set_alpha(255)
-        self.screen.blit(menu_frame, (0, 0))
-        pygame.display.flip()
+        dt = 1.0 / 60.0
+        try:
+            while self.running and cinematic.update(dt):
+                for event in pygame.event.get():
+                    if event.type == pygame.QUIT:
+                        self.running = False
+                        break
+                    if (event.type == pygame.KEYDOWN
+                            and event.key == pygame.K_F4
+                            and (pygame.key.get_mods() & pygame.KMOD_ALT)):
+                        self.running = False
+                        break
+                    cinematic.handle_event(event)
+                if not self.running:
+                    break
+                # Let the menu that fades in on the last scene animate at the
+                # cinematic's real frame rate rather than a stale fixed step.
+                self.dt = max(dt, 1e-4)
+                cinematic.render(self.screen)
+                pygame.display.flip()
+                dt = min(max(clock.tick(60) / 1000.0, 0.0), 0.05)
+        except Exception as exc:
+            print(f"[Cinematic] Sequence interrupted: {exc}")
+        finally:
+            cinematic.cleanup()
+
+        if cinematic.skipped and self.running:
+            print("[Cinematic] Skipped by player")
+        return cinematic.finished and not cinematic.skipped
 
     def run(self) -> None:
         self._init_audio()
-        # The trailer plays once per launch, before startup loading and menu.
-        # A missing decoder or video file is non-fatal; the normal startup continues.
-        play_intro_cinematic(self.screen, self.running)
         self.loading_screen = LoadingScreen(*self.screen.get_size())
         self._show_loading_screen("INITIALIZING THE FOREST")
         # Prepare changed Python bytecode before entering the menu. This is
@@ -519,8 +538,21 @@ class Game:
         self.assets.build()
         print("[Assets] Prebuilt asset groups: " + ", ".join(
             f"{name}={ms:.1f}ms" for name, ms in self.assets.build_timings.items()))
+        # The opening cinematic is rendered in-engine and plays once per
+        # launch. Assets must exist before it starts; skipping is immediate.
+        completed = self._play_opening_cinematic()
+        if not self.running:
+            self._save_user_settings()
+            pygame.quit()
+            return
         self.audio.play_music("menu")
-        self._transition_loading_to_menu()
+        self.state = "menu"
+        if completed:
+            # The final cinematic scene already cross-faded into the live menu.
+            self._draw_menu_scene()
+            pygame.display.flip()
+        else:
+            self._crossfade(self._draw_menu_scene, duration=0.45)
         while self.running:
             self._frame()
         self._save_user_settings()
@@ -880,6 +912,9 @@ class Game:
             self.renderer.weather.rain_amount if self.renderer else 0.0)
         # zombies
         self.wm.controller.sanity = self.survival.sanity if self.survival else 100.0
+        # The aggression model reads the survivor's health for the RAGE
+        # overdrive (low HP makes the pack commit harder).
+        self.wm.controller.player_hp = player.hp
         self.wm.controller.update(dt)
         player.z = self.wm.world.height_at(player.x, player.y) * config.TERRAIN_HEIGHT_SCALE
         # Reward a clean escape with a short recovery window.
@@ -1010,7 +1045,9 @@ class Game:
             d2 = (z.x - player.x) ** 2 + (z.y - player.y) ** 2
             if d2 < 100.0:  # within ~10 tiles
                 close += 1
-                if d2 < 25.0 or z.state in ("attack", "pursue", "investigate"):
+                if d2 < 25.0 or z.state in ("attack", "pursue",
+                                            "investigating", "searching",
+                                            "stalking"):
                     close += 1
         in_combat = close >= 3
         target = "combat" if in_combat else "ambient"
