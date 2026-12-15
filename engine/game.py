@@ -912,9 +912,6 @@ class Game:
             self.renderer.weather.rain_amount if self.renderer else 0.0)
         # zombies
         self.wm.controller.sanity = self.survival.sanity if self.survival else 100.0
-        # The aggression model reads the survivor's health for the RAGE
-        # overdrive (low HP makes the pack commit harder).
-        self.wm.controller.player_hp = player.hp
         self.wm.controller.update(dt)
         player.z = self.wm.world.height_at(player.x, player.y) * config.TERRAIN_HEIGHT_SCALE
         # Reward a clean escape with a short recovery window.
@@ -1045,9 +1042,7 @@ class Game:
             d2 = (z.x - player.x) ** 2 + (z.y - player.y) ** 2
             if d2 < 100.0:  # within ~10 tiles
                 close += 1
-                if d2 < 25.0 or z.state in ("attack", "pursue",
-                                            "investigating", "searching",
-                                            "stalking"):
+                if d2 < 25.0 or z.state in ("attack", "pursue", "investigate"):
                     close += 1
         in_combat = close >= 3
         target = "combat" if in_combat else "ambient"
