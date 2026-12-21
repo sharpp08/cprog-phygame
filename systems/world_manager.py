@@ -81,7 +81,9 @@ class WorldManager:
                                       (int(player.x), int(player.y)))
             z.path_i = 0
 
-    def _opening_spawn_position(self, player, index: int, occupied, base_radius: float = 8.0):
+    def _opening_spawn_position(self, player, index, occupied,
+                                base_radius: float = 8.0,
+                                avoid_tall: bool = False):
         """Find a clear, non-overlapping spawn near the player for the opening roster."""
         import math
 
