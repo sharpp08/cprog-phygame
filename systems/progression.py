@@ -4,6 +4,8 @@ from __future__ import annotations
 import math
 import random
 
+import config
+
 
 class Progression:
     """Owns the endless run clock, wave pacing and run statistics.
@@ -154,6 +156,20 @@ class Progression:
         random.shuffle(candidates)
         return candidates[0][0], candidates[0][1]
 
+    @staticmethod
+    def wave_zombie_types(wave: int) -> tuple[str, ...]:
+        """Return the infected roster unlocked for a given survival wave."""
+        types = list(config.ZOMBIE_OPENING_ROSTER)
+        if wave >= 2:
+            types += ["fast", "crawler"]
+        if wave >= 3:
+            types += ["exploder", "stalker"]
+        if wave >= 4:
+            types += ["screamer", "armored"]
+        if wave >= 5:
+            types += ["tank"]
+        return tuple(types)
+
     def start_wave(self, player, controller, world) -> int:
         self.wave += 1
         self.difficulty_multiplier = 1.0 + (self.wave - 1) * 0.035
@@ -164,18 +180,7 @@ class Progression:
         # encounter. Add every gameplay-special variant in clear difficulty
         # tiers so all fifteen configured infected types appear in normal
         # wave progression, even when the player never fires a weapon.
-        types = [
-            "regular", "ranger", "survey", "relay",
-            "bunker", "shrine", "stone", "waterfall",
-        ]
-        if self.wave >= 2:
-            types += ["fast", "crawler"]
-        if self.wave >= 3:
-            types += ["exploder", "stalker"]
-        if self.wave >= 4:
-            types += ["screamer", "armored"]
-        if self.wave >= 5:
-            types += ["tank"]
+        types = list(self.wave_zombie_types(self.wave))
         spawned = 0
         used = []
         for index in range(requested):
