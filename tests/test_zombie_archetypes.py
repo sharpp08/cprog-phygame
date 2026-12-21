@@ -52,6 +52,17 @@ class TestZombieArchetypes(unittest.TestCase):
         wf = Zombie(10.0, 10.0, "waterfall")
         self.assertEqual(wf.spec["water_speed_mult"], 1.25)
 
+    def test_waterfall_has_its_own_complete_sprite_animation_source(self):
+        from pathlib import Path
+
+        infected_dir = Path(config.PROJECT_ROOT) / "assets" / "sprites" / "infected"
+        waterfall_dir = infected_dir / "waterfall"
+        self.assertTrue(waterfall_dir.is_dir())
+        for state in ("Idle", "Walk", "Run", "Attack", "Hit", "Knockback", "Die"):
+            with self.subTest(state=state):
+                self.assertTrue(list(waterfall_dir.glob(f"{state}_*.png")))
+
+
     def test_special_archetypes_keep_independent_identity(self):
         expected = ('fast', 'tank', 'crawler', 'exploder', 'screamer', 'armored', 'stalker')
         for ztype in expected:
