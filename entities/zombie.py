@@ -59,6 +59,9 @@ class Zombie(Entity):
         self._idle_anim_offset = random.uniform(0.0, 4.0 / self._idle_anim_rate)
         self._attack_anim_rate = random.uniform(1.45, 2.05)
         self.hit_flash = 0.0
+        self._hit_anim_timer = 0.0
+        self._knockback_anim_timer = 0.0
+        self._death_anim_timer = 0.0
         self._actual_speed = 0.0
         self._action_phase = 0.0
 
@@ -309,6 +312,11 @@ class Zombie(Entity):
             dmg *= 0.70
         self.hp -= dmg
         self.hit_flash = 0.12
+        self._hit_anim_timer = max(self._hit_anim_timer, 0.22)
+        # Heavy impacts play the dedicated knockback sequence before the
+        # stagger/hit response. Small hits still use the Hit animation.
+        if dmg >= 20:
+            self._knockback_anim_timer = max(self._knockback_anim_timer, 0.18)
         # Recoil impulse away from the hit source (applied in apply_move).
         self._hit_knock = 0.5
         if isinstance(knock_dir, (tuple, list)) and len(knock_dir) >= 2:
@@ -339,13 +347,17 @@ class Zombie(Entity):
         dt = max(0.0, min(float(dt), 0.1))
         self._attack_timer = max(0.0, self._attack_timer - dt)
         self.hit_flash = max(0.0, self.hit_flash - dt)
+        self._hit_anim_timer = max(0.0, self._hit_anim_timer - dt)
+        self._knockback_anim_timer = max(0.0, self._knockback_anim_timer - dt)
 
         # Cinematic spawn first: the body rises, then control passes to AI.
         if self.spawning:
             done = self._step_emergence(dt)
             self._set_anim_state("emerge")
             self.anim_blend = min(1.0, self.anim_blend + dt * 3.5)
-            self.frame_index = int(self.emerge_t * 3) % 3
+            # Normalized 0..1 progress lets the renderer traverse every
+            # available reversed death frame, regardless of folder frame count.
+            self.frame_index = min(0.999999, max(0.0, self.emerge_t))
             if done:
                 # First groan now that it's upright.
                 self.groan_timer = 0.1
@@ -357,7 +369,10 @@ class Zombie(Entity):
         if not self.alive:
             self._set_anim_state("dead")
             self.anim_blend = min(1.0, self.anim_blend + dt * 3.5)
-            self.frame_index = self.death_fall % 3
+            self._death_anim_timer += dt
+            # Play the complete authored death sequence once, then hold its
+            # final frame for the remaining corpse lifetime.
+            self.frame_index = min(0.999999, self._death_anim_timer / 0.55)
             return
 
         # Advance the body sway.  The gait itself advances in apply_move,
@@ -366,7 +381,9 @@ class Zombie(Entity):
         self._sway_ph += dt * (1.6 + self.speed * 0.3)
 
         # State-based animation selection with a short blend on transition.
-        if self.hit_flash > 0 or getattr(self, "stagger_timer", 0.0) > 0:
+        if self._knockback_anim_timer > 0.0:
+            state = "knockback"
+        elif self._hit_anim_timer > 0.0 or getattr(self, "stagger_timer", 0.0) > 0:
             state = "hit"
         elif self.state == "attack":
             state = "attack"
@@ -383,17 +400,23 @@ class Zombie(Entity):
         self.anim_blend = min(1.0, self.anim_blend + dt * 3.5)
 
         if state in ("walk", "run"):
-            self.frame_index = int(self._gait * 8) % 8
+            # Keep animation time normalized; the renderer maps it to the
+            # actual number of authored frames (4, 5, 6, etc.).
+            self.frame_index = self._gait
         elif state == "attack":
-            # Attack wind-up cycles on its own clock so the lunge reads
-            # clearly even though the body is stationary.
-            self.frame_index = int(self._action_phase * 4) % 4
+            # Attack wind-up cycles on its own clock.
+            self.frame_index = self._action_phase
         elif state == "idle":
             self.anim_timer += dt
-            self.frame_index = int(
-                self.anim_timer * self._idle_anim_rate) % 4
+            self.frame_index = (self.anim_timer * self._idle_anim_rate) % 1.0
+        elif state == "hit":
+            self.anim_timer += dt
+            self.frame_index = min(0.999999, self.anim_timer / 0.22)
+        elif state == "knockback":
+            self.anim_timer += dt
+            self.frame_index = min(0.999999, self.anim_timer / 0.18)
         else:
-            self.frame_index = 0
+            self.frame_index = 0.0
 
     def to_dict(self) -> dict:
         return {"x": self.x, "y": self.y, "ztype": self.ztype,
