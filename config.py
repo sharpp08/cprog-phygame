@@ -217,16 +217,57 @@ ZOMBIE_TYPES = {
         "attack_kind": "wave_cone", "preferred_range": 1.2, "projectile_speed": 16.0, "projectile_damage": 14,
         "windup": 0.25, "hitbox": 0.38, "water_speed_mult": 1.25, "stagger_immune": False,
     },
+    "fast": {
+        "hp": 38, "speed": 4.5, "damage": 13, "attack_cd": 0.48,
+        "range": 1.0, "color": (175, 125, 75), "score": 24,
+        "radius": 0.32, "detect": 19.0, "label": "Runner",
+        "attack_kind": "melee", "preferred_range": 0.75, "projectile_speed": 0.0, "projectile_damage": 0,
+        "windup": 0.10, "hitbox": 0.32, "water_speed_mult": 1.0, "stagger_immune": False,
+    },
+    "tank": {
+        "hp": 360, "speed": 0.72, "damage": 34, "attack_cd": 1.8,
+        "range": 1.55, "color": (65, 78, 72), "score": 85,
+        "radius": 0.72, "detect": 12.0, "label": "Brute Tank",
+        "attack_kind": "melee", "preferred_range": 1.35, "projectile_speed": 0.0, "projectile_damage": 0,
+        "windup": 0.55, "hitbox": 0.72, "water_speed_mult": 0.8, "stagger_immune": True,
+    },
+    "crawler": {
+        "hp": 48, "speed": 1.9, "damage": 12, "attack_cd": 0.72,
+        "range": 0.9, "color": (125, 105, 80), "score": 18,
+        "radius": 0.30, "detect": 10.0, "label": "Crawler",
+        "attack_kind": "melee", "preferred_range": 0.7, "projectile_speed": 0.0, "projectile_damage": 0,
+        "windup": 0.16, "hitbox": 0.30, "water_speed_mult": 1.0, "stagger_immune": False,
+    },
+    "exploder": {
+        "hp": 72, "speed": 2.0, "damage": 38, "attack_cd": 1.2,
+        "range": 1.45, "color": (190, 105, 55), "score": 35,
+        "radius": 0.46, "detect": 13.0, "label": "Exploder",
+        "attack_kind": "melee", "preferred_range": 1.0, "projectile_speed": 0.0, "projectile_damage": 0,
+        "windup": 0.65, "hitbox": 0.46, "water_speed_mult": 1.0, "stagger_immune": False,
+    },
+    "screamer": {
+        "hp": 58, "speed": 1.45, "damage": 8, "attack_cd": 1.0,
+        "range": 1.0, "color": (155, 75, 105), "score": 42,
+        "radius": 0.36, "detect": 22.0, "label": "Screamer",
+        "attack_kind": "melee", "preferred_range": 0.9, "projectile_speed": 0.0, "projectile_damage": 0,
+        "windup": 0.2, "hitbox": 0.36, "water_speed_mult": 1.0, "stagger_immune": False,
+    },
+    "armored": {
+        "hp": 220, "speed": 1.0, "damage": 24, "attack_cd": 1.5,
+        "range": 1.25, "color": (90, 100, 105), "score": 60,
+        "radius": 0.58, "detect": 13.0, "label": "Armored Infected",
+        "attack_kind": "melee", "preferred_range": 1.1, "projectile_speed": 0.0, "projectile_damage": 0,
+        "windup": 0.35, "hitbox": 0.58, "water_speed_mult": 0.9, "stagger_immune": True,
+    },
+    "stalker": {
+        "hp": 62, "speed": 2.75, "damage": 18, "attack_cd": 0.82,
+        "range": 1.0, "color": (75, 90, 105), "score": 48,
+        "radius": 0.34, "detect": 17.0, "label": "Stalker",
+        "attack_kind": "melee", "preferred_range": 0.85, "projectile_speed": 0.0, "projectile_damage": 0,
+        "windup": 0.18, "hitbox": 0.34, "water_speed_mult": 1.0, "stagger_immune": False,
+    },
 }
-ZOMBIE_LEGACY_MAP = {
-    "fast": "survey",
-    "tank": "bunker",
-    "crawler": "regular",
-    "exploder": "bunker",
-    "screamer": "shrine",
-    "armored": "stone",
-    "stalker": "relay",
-}
+ZOMBIE_LEGACY_MAP = {}
 ZOMBIE_START_COUNT = 12
 ZOMBIE_MAX_ACTIVE = 42
 

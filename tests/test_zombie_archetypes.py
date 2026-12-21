@@ -52,6 +52,21 @@ class TestZombieArchetypes(unittest.TestCase):
         wf = Zombie(10.0, 10.0, "waterfall")
         self.assertEqual(wf.spec["water_speed_mult"], 1.25)
 
+    def test_special_archetypes_keep_independent_identity(self):
+        expected = ('fast', 'tank', 'crawler', 'exploder', 'screamer', 'armored', 'stalker')
+        for ztype in expected:
+            with self.subTest(ztype=ztype):
+                zombie = Zombie(10.0, 10.0, ztype)
+                self.assertEqual(zombie.ztype, ztype)
+                self.assertEqual(zombie.kind, 'zombie_' + ztype)
+                self.assertIs(zombie.spec, config.ZOMBIE_TYPES[ztype])
+
+    def test_special_archetypes_have_distinct_profiles(self):
+        self.assertGreater(config.ZOMBIE_TYPES['tank']['hp'], config.ZOMBIE_TYPES['bunker']['hp'])
+        self.assertGreater(config.ZOMBIE_TYPES['exploder']['damage'], config.ZOMBIE_TYPES['regular']['damage'])
+        self.assertGreater(config.ZOMBIE_TYPES['screamer']['detect'], config.ZOMBIE_TYPES['regular']['detect'])
+        self.assertTrue(config.ZOMBIE_TYPES['armored']['stagger_immune'])
+
 
 if __name__ == "__main__":
     unittest.main()
