@@ -38,10 +38,7 @@ class WorldManager:
         # Special gameplay-only variants are introduced by later waves and
         # horde events, so the opening remains readable while no authored
         # animation family stays hidden for an entire run.
-        opening_roster = [
-            "regular", "ranger", "survey", "relay",
-            "bunker", "shrine", "stone", "waterfall",
-        ]
+        opening_roster = list(config.ZOMBIE_OPENING_ROSTER)
         random.shuffle(opening_roster)
         for zt in opening_roster:
             x, y = self._random_clear_tile_safe(player)
