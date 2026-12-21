@@ -122,7 +122,7 @@ class ZombieController:
         x, y = best[0] + random.uniform(-0.5, 0.5), \
             best[1] + random.uniform(-0.5, 0.5)
         weights = [
-            ("regular", 0.22), ("survey", 0.14), ("ranger", 0.10),
+            ("regular", 0.18), ("survey", 0.14), ("ranger", 0.10),
             ("relay", 0.09), ("bunker", 0.045), ("shrine", 0.055),
             ("stone", 0.045), ("waterfall", 0.055),
             ("fast", 0.07), ("tank", 0.025), ("crawler", 0.055),
