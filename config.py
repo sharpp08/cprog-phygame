@@ -280,12 +280,16 @@ ZOMBIE_SPRITE_FALLBACKS = {
     "armored": "stone",
     "stalker": "relay",
 }
-# The eight authored sprite families are all represented in the opening run.
+# Every configured infected archetype is present from the beginning.
+# Seven specialist variants intentionally reuse their documented closest-match
+# animation family while retaining their own AI, stats and combat behavior.
 ZOMBIE_OPENING_ROSTER = (
     "regular", "ranger", "survey", "relay",
     "bunker", "shrine", "stone", "waterfall",
+    "fast", "tank", "crawler", "exploder",
+    "screamer", "armored", "stalker",
 )
-ZOMBIE_START_COUNT = 12
+ZOMBIE_START_COUNT = len(ZOMBIE_OPENING_ROSTER)
 ZOMBIE_MAX_ACTIVE = 42
 
 # ---------------------------------------------------------------------------
