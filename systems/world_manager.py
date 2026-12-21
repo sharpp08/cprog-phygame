@@ -1,4 +1,4 @@
-"""Creates the live world objects: terrain, pickups and initial zombies."""
+"""Creates live world objects: terrain, pickups and biome spawn context."""
 from __future__ import annotations
 
 import random
