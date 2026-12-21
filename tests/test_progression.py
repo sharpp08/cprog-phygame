@@ -76,15 +76,31 @@ class TestEndlessProgression(unittest.TestCase):
         self.assertEqual(progression.score, 10)
         self.assertEqual(progression.kills, 1)
 
-    def test_wave_waits_until_current_horde_is_cleared(self):
+    def test_wave_waits_until_horde_is_reduced_to_reinforcement_threshold(self):
         progression = Progression()
         controller = FakeController()
         player = FakePlayer()
         world = FakeWorld()
-        controller.zombies.append(FakeZombie(5, 5, "regular"))
+        controller.zombies.extend(
+            FakeZombie(5 + i, 5, "regular") for i in range(9))
         progression.update(1.0, player, controller, world)
         self.assertEqual(progression.wave, 1)
-        self.assertEqual(len(controller.zombies), 1)
+        self.assertEqual(len(controller.zombies), 9)
+
+    def test_reinforcement_arrives_before_the_horde_is_cleared(self):
+        progression = Progression()
+        controller = FakeController()
+        player = FakePlayer()
+        world = FakeWorld()
+        controller.zombies.extend(
+            FakeZombie(5 + i, 5, "regular") for i in range(8))
+        progression.update(0.1, player, controller, world)
+        self.assertGreater(progression._intermission, 0.0)
+        progression._intermission = 0.1
+        progression.update(0.2, player, controller, world)
+        self.assertEqual(progression.wave, 2)
+        self.assertGreater(len(controller.zombies), 8)
+        self.assertEqual(controller.zombies[8].ztype, "waterfall")
 
     def test_next_wave_starts_after_recovery_period(self):
         progression = Progression()
