@@ -1685,6 +1685,35 @@ class AssetManager:
             z_states["emerge"] = list(reversed(z_states["dead"]))
             frames[f"zombie_{zt}"] = z_states
 
+        # The eight authored portraits are part of the infected asset pack.
+        # Load and cache them as gameplay UI assets instead of leaving them
+        # unused on disk. They are shown beside damaged enemies' health bars.
+        portrait_dir = infected_dir / "portraits"
+        portrait_names = sorted(config.ZOMBIE_SPRITE_FALLBACKS.values())
+        portrait_names = sorted(set(portrait_names) | {
+            p.name for p in infected_dir.iterdir()
+            if p.is_dir() and p.name != "portraits"
+        })
+        for portrait_name in portrait_names:
+            portrait_path = portrait_dir / f"{portrait_name}.png"
+            if not portrait_path.is_file():
+                raise FileNotFoundError(
+                    f"Missing infected portrait for {portrait_name!r}: {portrait_path}")
+            portrait = pygame.image.load(str(portrait_path)).convert_alpha()
+            bounds = portrait.get_bounding_rect(min_alpha=8)
+            if bounds.width <= 0 or bounds.height <= 0:
+                raise ValueError(
+                    f"Infected portrait contains no visible pixels: {portrait_path}")
+            crop = portrait.subsurface(bounds).copy()
+            scale = min(48.0 / bounds.width, 48.0 / bounds.height)
+            size = (max(1, round(bounds.width * scale)),
+                    max(1, round(bounds.height * scale)))
+            fitted = pygame.transform.smoothscale(crop, size)
+            canvas = pygame.Surface((48, 48), pygame.SRCALPHA)
+            canvas.blit(fitted, ((48 - size[0]) // 2,
+                                 (48 - size[1]) // 2))
+            self.spr[f"infected_portrait_{portrait_name}"] = canvas
+
     # ================================================================
     # pickups
     # ================================================================
