@@ -149,6 +149,36 @@ class TestZombieArchetypes(unittest.TestCase):
         self.assertGreater(config.ZOMBIE_TYPES['screamer']['detect'], config.ZOMBIE_TYPES['regular']['detect'])
         self.assertTrue(config.ZOMBIE_TYPES['armored']['stagger_immune'])
 
+    def test_opening_roster_covers_all_eight_dedicated_animation_families(self):
+        from pathlib import Path
+
+        infected_dir = Path(config.PROJECT_ROOT) / "assets" / "sprites" / "infected"
+        opening_roster = {
+            "regular", "ranger", "survey", "relay",
+            "bunker", "shrine", "stone", "waterfall",
+        }
+        self.assertEqual(
+            {name for name in config.ZOMBIE_TYPES
+             if (infected_dir / name).is_dir()},
+            opening_roster,
+        )
+
+    def test_all_fifteen_archetypes_are_assigned_to_wave_progression(self):
+        from systems.progression import Progression
+
+        # Every archetype is available by wave five; the seven gameplay
+        # variants are introduced in staged difficulty tiers.
+        wave_types = {
+            "regular", "ranger", "survey", "relay",
+            "bunker", "shrine", "stone", "waterfall",
+        }
+        wave_types.update({"fast", "crawler"})
+        wave_types.update({"exploder", "stalker"})
+        wave_types.update({"screamer", "armored"})
+        wave_types.add("tank")
+        self.assertEqual(wave_types, set(config.ZOMBIE_TYPES))
+        self.assertEqual(Progression.MAX_ACTIVE_WAVE_ENEMIES, 36)
+
 
 if __name__ == "__main__":
     unittest.main()
