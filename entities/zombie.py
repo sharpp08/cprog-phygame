@@ -26,7 +26,11 @@ class Zombie(Entity):
         ztype = str(ztype)
         if ztype not in config.ZOMBIE_TYPES and ztype in config.ZOMBIE_LEGACY_MAP:
             ztype = config.ZOMBIE_LEGACY_MAP[ztype]
-        spec = config.ZOMBIE_TYPES.get(ztype, config.ZOMBIE_TYPES["regular"])
+        if ztype not in config.ZOMBIE_TYPES:
+            # Unknown or stale archetype names must never create an entity
+            # whose kind has no matching sprite/stat entry.
+            ztype = "regular"
+        spec = config.ZOMBIE_TYPES[ztype]
         super().__init__(x, y, radius=spec["radius"], z=0.0)
         self.kind = f"zombie_{ztype}"
         self.ztype = ztype

@@ -121,7 +121,11 @@ class CharacterRenderer:
     def draw_zombie(self, z) -> None:
         r = self.r
         key = f"zombie_{z.ztype}"
-        frames = r.assets.frames[key]
+        # Be defensive if a modded/older save references an archetype whose
+        # sprite entry was not loaded; never crash the whole render frame.
+        frames = r.assets.frames.get(key) or r.assets.frames.get("zombie_regular")
+        if not frames:
+            return
         cam = r.cam
         cx, cy = cam.iso_to_screen(z.x, z.y, z.z)
         shadow_blit(r, z.x, z.y, 34, 80, z.z)
