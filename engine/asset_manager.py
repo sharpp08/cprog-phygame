@@ -1626,7 +1626,13 @@ class AssetManager:
         # art directory yet, so reuse a matching authored animation set.
         for zt in config.ZOMBIE_TYPES:
             zt_dir = infected_dir / zt
-            if not zt_dir.is_dir():
+            if zt == "waterfall":
+                # Waterfall has its own authored sprite set. Never silently
+                # substitute another archetype if that asset folder is absent.
+                if not zt_dir.is_dir():
+                    raise FileNotFoundError(
+                        f"Waterfall infected sprites are missing: {zt_dir}")
+            elif not zt_dir.is_dir():
                 fallback_name = config.ZOMBIE_SPRITE_FALLBACKS.get(zt, "regular")
                 zt_dir = infected_dir / fallback_name
             if not zt_dir.is_dir():
@@ -1646,6 +1652,9 @@ class AssetManager:
             }
             for st, prefix in state_map.items():
                 files = sorted(zt_dir.glob(f"{prefix}_*.png"))
+                if not files and zt == "waterfall":
+                    raise FileNotFoundError(
+                        f"Waterfall animation '{prefix}' has no frames in {zt_dir}")
                 if not files:
                     files = sorted(zt_dir.glob("Idle_*.png"))
                 frames_out = []
