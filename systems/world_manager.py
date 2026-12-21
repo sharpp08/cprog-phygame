@@ -40,36 +40,35 @@ class WorldManager:
         # Keep the two easily overlooked dedicated archetypes close enough
         # to be seen during the opening encounter. The rest remain distributed
         # around the wider approach ring.
-        priority = ["waterfall", "shrine"]
+        priority = ["shrine", "waterfall"]
         remaining = [zt for zt in config.ZOMBIE_OPENING_ROSTER
                      if zt not in priority]
         random.shuffle(remaining)
         opening_roster = priority + remaining
         occupied = []
         for index, zt in enumerate(opening_roster):
-            base_radius = 5.0 if zt == "waterfall" else (
-                6.5 if zt == "shrine" else 8.0)
-            # Keep Waterfall close, in a visually open lane, and fully visible
-            # from the first gameplay frames instead of hiding its emergence
-            # behind a tall tree/shrine canopy.
-            is_waterfall = zt == "waterfall"
+            is_signature = zt in ("shrine", "waterfall")
+            base_radius = 4.5 if is_signature else 8.0
+            # Both signature infected must appear in the opening encounter.
+            # Find a clear lane that is not hidden behind tall scenery.
             position = self._opening_spawn_position(
-                player, index, occupied, base_radius=4.5 if is_waterfall else base_radius,
-                avoid_tall=is_waterfall)
+                player, index, occupied, base_radius=base_radius,
+                avoid_tall=is_signature)
             if position is None:
-                # Keep the full roster even on unusually obstructed maps.
+                # Retry a wider set of clear tiles while retaining the
+                # anti-occlusion rule for both signature monsters.
                 position = self._random_clear_tile_safe(
-                    player, min_dist=4.5 if is_waterfall else 6.0,
-                    avoid_tall=is_waterfall)
+                    player, min_dist=4.5 if is_signature else 6.0,
+                    avoid_tall=is_signature)
             x, y = position
             occupied.append(position)
             # Do not play 15 overlapping groans/emergence vocals when
             # New Game starts; ambient and combat sounds begin naturally later.
-            # Waterfall enters immediately so its dedicated sprite is visible
-            # from the opening encounter; the other infected keep their
-            # emergence animations.
+            # Shrine and Waterfall enter immediately. Their emergence
+            # animation previously left them easy to miss behind the dense
+            # landmark canopy during the opening seconds.
             z = self.controller.add_zombie(
-                None, x, y, zt, emerge=not is_waterfall,
+                None, x, y, zt, emerge=not is_signature,
                 play_spawn_audio=False)
             # The opening roster includes a Screamer. Give it an initial
             # cooldown so it cannot trigger its alert scream immediately
