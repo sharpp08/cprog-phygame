@@ -57,6 +57,12 @@ class WorldManager:
             x, y = position
             occupied.append(position)
             z = self.controller.add_zombie(None, x, y, zt)
+            # The opening roster includes a Screamer. Give it an initial
+            # cooldown so it cannot trigger its alert scream immediately
+            # when the player presses START and the world becomes active.
+            # Its normal scream/alert behaviour remains enabled afterwards.
+            if zt == "screamer":
+                z._scream_timer = 25.0
             z.path = self.nav.a_star((int(x), int(y)),
                                       (int(player.x), int(player.y)))
             z.path_i = 0
