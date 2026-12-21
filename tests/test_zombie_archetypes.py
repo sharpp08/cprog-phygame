@@ -184,5 +184,57 @@ class TestZombieArchetypes(unittest.TestCase):
         self.assertNotIn("tank", Progression.wave_zombie_types(4))
 
 
+    def test_ranged_archetypes_launch_visible_projectiles(self):
+        from systems.enemy_ai import ZombieController
+
+        class OpenGrid:
+            blocks = [[config.BLOCK_NONE for _ in range(20)] for _ in range(20)]
+
+            @staticmethod
+            def in_bounds(x, y):
+                return 0 <= x < 20 and 0 <= y < 20
+
+        controller = ZombieController(OpenGrid(), None, 20, 20)
+        class Player:
+            x, y = 10.0, 10.0
+            radius = 0.42
+
+        player = Player()
+        for ztype in ("ranger", "shrine", "stone", "waterfall"):
+            with self.subTest(ztype=ztype):
+                controller.projectiles.clear()
+                zombie = Zombie(4.0, 10.0, ztype)
+                controller._launch_projectile(zombie, player)
+                self.assertEqual(len(controller.projectiles), 1)
+                shot = controller.projectiles[0]
+                self.assertEqual(shot["kind"], config.ZOMBIE_TYPES[ztype]["attack_kind"])
+                self.assertGreater(shot["vx"], 0.0)
+                self.assertGreater(shot["damage"], 0.0)
+
+    def test_hostile_projectile_can_hit_player_and_is_removed(self):
+        from systems.enemy_ai import ZombieController
+
+        class OpenGrid:
+            blocks = [[config.BLOCK_NONE for _ in range(20)] for _ in range(20)]
+
+            @staticmethod
+            def in_bounds(x, y):
+                return 0 <= x < 20 and 0 <= y < 20
+
+        class Player:
+            x, y = 5.0, 10.0
+            radius = 0.42
+            hp = 100.0
+
+            def take_damage(self, amount):
+                self.hp -= amount
+
+        controller = ZombieController(OpenGrid(), None, 20, 20)
+        player = Player()
+        controller._launch_projectile(Zombie(2.0, 10.0, "ranger"), player)
+        controller._update_projectiles(0.1, player)
+        self.assertLess(player.hp, 100.0)
+        self.assertEqual(controller.projectiles, [])
+
 if __name__ == "__main__":
     unittest.main()
