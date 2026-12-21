@@ -37,11 +37,20 @@ class WorldManager:
         # Spawn the complete 15-archetype roster near the survivor so every
         # monster is encountered immediately, not hidden behind later waves.
         # Spread them around a safe ring and reject blocked/overlapping tiles.
-        opening_roster = list(config.ZOMBIE_OPENING_ROSTER)
-        random.shuffle(opening_roster)
+        # Keep the two easily overlooked dedicated archetypes close enough
+        # to be seen during the opening encounter. The rest remain distributed
+        # around the wider approach ring.
+        priority = ["waterfall", "shrine"]
+        remaining = [zt for zt in config.ZOMBIE_OPENING_ROSTER
+                     if zt not in priority]
+        random.shuffle(remaining)
+        opening_roster = priority + remaining
         occupied = []
         for index, zt in enumerate(opening_roster):
-            position = self._opening_spawn_position(player, index, occupied)
+            base_radius = 5.0 if zt == "waterfall" else (
+                6.5 if zt == "shrine" else 8.0)
+            position = self._opening_spawn_position(
+                player, index, occupied, base_radius=base_radius)
             if position is None:
                 # Keep the full roster even on unusually obstructed maps.
                 position = self._random_clear_tile_safe(player)
@@ -52,7 +61,7 @@ class WorldManager:
                                       (int(player.x), int(player.y)))
             z.path_i = 0
 
-    def _opening_spawn_position(self, player, index: int, occupied):
+    def _opening_spawn_position(self, player, index: int, occupied, base_radius: float = 8.0):
         """Find a clear, non-overlapping spawn near the player for the opening roster."""
         import math
 
@@ -60,7 +69,7 @@ class WorldManager:
         # encounter area without spawning directly on top of the survivor.
         golden_angle = math.pi * (3.0 - math.sqrt(5.0))
         for ring in range(4):
-            radius = 8.0 + ring * 2.0
+            radius = base_radius + ring * 2.0
             for attempt in range(36):
                 angle = (index * golden_angle + attempt * 0.31) % math.tau
                 x = player.x + math.cos(angle) * radius
