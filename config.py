@@ -217,7 +217,6 @@ ZOMBIE_TYPES = {
         "attack_kind": "wave_cone", "preferred_range": 1.2, "projectile_speed": 16.0, "projectile_damage": 14,
         "windup": 0.25, "hitbox": 0.38, "water_speed_mult": 1.25, "stagger_immune": False,
     },
-}
     "fast": {
         "hp": 38, "speed": 4.5, "damage": 13, "attack_cd": 0.48,
         "range": 1.0, "color": (175, 125, 75), "score": 24,
@@ -267,6 +266,7 @@ ZOMBIE_TYPES = {
         "attack_kind": "melee", "preferred_range": 0.85, "projectile_speed": 0.0, "projectile_damage": 0,
         "windup": 0.18, "hitbox": 0.34, "water_speed_mult": 1.0, "stagger_immune": False,
     },
+}
 ZOMBIE_LEGACY_MAP = {}
 ZOMBIE_START_COUNT = 12
 ZOMBIE_MAX_ACTIVE = 42
