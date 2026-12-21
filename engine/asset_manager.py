@@ -1621,8 +1621,19 @@ class AssetManager:
 
         frames["player"] = pl
         infected_dir = Path(__file__).resolve().parent.parent / "assets" / "sprites" / "infected"
-        for zt in ("regular", "ranger", "survey", "relay", "bunker", "shrine", "stone", "waterfall"):
+        # Build a sprite entry for every configured archetype. Several
+        # special infected have unique gameplay profiles but no dedicated
+        # art directory yet, so reuse a matching authored animation set.
+        for zt in config.ZOMBIE_TYPES:
             zt_dir = infected_dir / zt
+            if not zt_dir.is_dir():
+                fallback_name = config.ZOMBIE_SPRITE_FALLBACKS.get(zt, "regular")
+                zt_dir = infected_dir / fallback_name
+            if not zt_dir.is_dir():
+                zt_dir = infected_dir / "regular"
+            if not zt_dir.is_dir():
+                raise FileNotFoundError(
+                    f"No infected sprite source found for {zt!r} under {infected_dir}")
             z_states = {}
             state_map = {
                 "idle": "Idle",
