@@ -29,57 +29,13 @@ class WorldManager:
 
     # ------------------------------------------------------------------
     def setup(self, player, audio, particles) -> None:
+        """Prepare the world without placing infected at game startup."""
         self.controller.set_context(player, audio, particles,
                                     self.world.spawn_points,
                                     world=self.world)
         self.controller.safe_zones = [
             (float(self.world.start[0]), float(self.world.start[1]), 3.5)]
-        # Spawn the complete 15-archetype roster near the survivor so every
-        # monster is encountered immediately, not hidden behind later waves.
-        # Spread them around a safe ring and reject blocked/overlapping tiles.
-        # Keep the two easily overlooked dedicated archetypes close enough
-        # to be seen during the opening encounter. The rest remain distributed
-        # around the wider approach ring.
-        priority = ["shrine", "waterfall"]
-        remaining = [zt for zt in config.ZOMBIE_OPENING_ROSTER
-                     if zt not in priority]
-        random.shuffle(remaining)
-        opening_roster = priority + remaining
-        occupied = []
-        for index, zt in enumerate(opening_roster):
-            is_signature = zt in ("shrine", "waterfall")
-            base_radius = 4.5 if is_signature else 8.0
-            # Both signature infected must appear in the opening encounter.
-            # Find a clear lane that is not hidden behind tall scenery.
-            position = self._opening_spawn_position(
-                player, index, occupied, base_radius=base_radius,
-                avoid_tall=is_signature)
-            if position is None:
-                # Retry a wider set of clear tiles while retaining the
-                # anti-occlusion rule for both signature monsters.
-                position = self._random_clear_tile_safe(
-                    player, min_dist=4.5 if is_signature else 6.0,
-                    avoid_tall=is_signature)
-            x, y = position
-            occupied.append(position)
-            # Do not play 15 overlapping groans/emergence vocals when
-            # New Game starts; ambient and combat sounds begin naturally later.
-            # Shrine and Waterfall enter immediately. Their emergence
-            # animation previously left them easy to miss behind the dense
-            # landmark canopy during the opening seconds.
-            z = self.controller.add_zombie(
-                None, x, y, zt, emerge=not is_signature,
-                play_spawn_audio=False)
-            # The opening roster includes a Screamer. Give it an initial
-            # cooldown so it cannot trigger its alert scream immediately
-            # when the player presses START and the world becomes active.
-            # Its normal scream/alert behaviour remains enabled afterwards.
-            if zt == "screamer":
-                z._scream_timer = 25.0
-            z.path = self.nav.a_star((int(x), int(y)),
-                                      (int(player.x), int(player.y)))
-            z.path_i = 0
-
+        # Progression introduces the first horde after a warning delay.
     def _hidden_by_tall(self, x: float, y: float) -> bool:
         """True if a tall obstacle would draw over a character at (x, y).
 
