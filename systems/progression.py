@@ -211,6 +211,40 @@ class Progression:
             types += ["tank"]
         return tuple(types)
 
+    def _waterfall_spawn_position(self, player, controller, world):
+        """Find a clear, visible spawn tile beside the authored waterfall."""
+        anchor = getattr(world, "waterfall", None)
+        if not anchor:
+            return None
+        ax, ay = float(anchor[0]), float(anchor[1])
+        grid = getattr(world, "grid", controller.grid)
+        w = int(getattr(world, "W", getattr(controller, "w", 96)))
+        h = int(getattr(world, "H", getattr(controller, "h", 96)))
+        candidates = []
+        # Search rings around the landmark, preferring open ground and
+        # keeping the infected outside the player's immediate safe area.
+        for radius in (4, 5, 6, 7, 8, 9):
+            for dy in range(-radius, radius + 1):
+                for dx in range(-radius, radius + 1):
+                    distance = math.hypot(dx, dy)
+                    if not (radius - 0.75 <= distance <= radius + 0.75):
+                        continue
+                    x, y = ax + dx + 0.5, ay + dy + 0.5
+                    ix, iy = int(x), int(y)
+                    if not (1 <= ix < w - 1 and 1 <= iy < h - 1):
+                        continue
+                    if math.hypot(x - player.x, y - player.y) < 9.0:
+                        continue
+                    if grid.is_blocked(ix, iy):
+                        continue
+                    tile = getattr(world, "tiles", None)
+                    if tile is not None and tile[iy][ix] in (
+                            config.T_WATER, config.T_LILY, config.T_BRIDGE):
+                        continue
+                    candidates.append((x, y))
+            if candidates:
+                return random.choice(candidates)
+        return None
     def start_wave(self, player, controller, world, initial=False) -> int:
         if initial:
             self._initial_wave_pending = False
@@ -226,25 +260,33 @@ class Progression:
         types = list(self.wave_zombie_types(self.wave))
         spawned = 0
         used = []
-        for index in range(requested):
+        # Explicitly place a guaranteed Waterfall infected at the Waterfall
+        # landmark. Do not rely on a random region being the waterfall biome.
+        waterfall_position = self._waterfall_spawn_position(
+            player, controller, world)
+        if waterfall_position is not None and requested > 0:
+            waterfall = controller.add_zombie(
+                None, waterfall_position[0], waterfall_position[1],
+                "waterfall", emerge=False)
+            waterfall.max_hp *= self.difficulty_multiplier
+            waterfall.hp = waterfall.max_hp
+            waterfall.damage *= 1.0 + (self.wave - 1) * 0.018
+            waterfall.speed *= 1.0 + min(0.75, (self.wave - 1) * 0.006)
+            used.append(waterfall_position)
+            spawned += 1
+        for index in range(spawned, requested):
             position = self._spawn_position(player, controller, world, index)
             if position is None:
                 break
-            # Spread a wave across available lanes; avoid stacking spawn points.
-            if used and any(math.hypot(position[0] - x, position[1] - y) < 3.0
-                            for x, y in used):
-                alternatives = [p for p in candidates_for_spawn(player, controller, world)
-                                if all(math.hypot(p[0] - x, p[1] - y) >= 3.0
-                                       for x, y in used)]
-                if alternatives:
-                    position = random.choice(alternatives)
+            # If a sampled lane is too close to an existing horde member,
+            # request another region rather than stacking on the same tile.
+            if any(math.hypot(position[0] - x, position[1] - y) < 3.0
+                   for x, y in used):
+                continue
             used.append(position)
-            # Waterfall is a signature threat, not a low-probability roll.
-            # Guarantee one in every reinforcement wave, then vary the rest.
-            ztype = "waterfall" if index == 0 else random.choice(types)
-            zombie = controller.add_zombie(None, position[0], position[1], ztype)
-            # Scale per-instance stats only; global archetype definitions stay
-            # unchanged for other systems and for future runs.
+            ztype = random.choice(types)
+            zombie = controller.add_zombie(
+                None, position[0], position[1], ztype)
             zombie.max_hp *= self.difficulty_multiplier
             zombie.hp = zombie.max_hp
             zombie.damage *= 1.0 + (self.wave - 1) * 0.018
