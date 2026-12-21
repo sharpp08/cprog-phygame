@@ -56,7 +56,10 @@ class WorldManager:
                 position = self._random_clear_tile_safe(player)
             x, y = position
             occupied.append(position)
-            z = self.controller.add_zombie(None, x, y, zt)
+            # Do not play 15 overlapping groans/emergence vocals when
+            # New Game starts; ambient and combat sounds begin naturally later.
+            z = self.controller.add_zombie(
+                None, x, y, zt, play_spawn_audio=False)
             # The opening roster includes a Screamer. Give it an initial
             # cooldown so it cannot trigger its alert scream immediately
             # when the player presses START and the world becomes active.
