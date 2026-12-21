@@ -129,6 +129,21 @@ class CharacterRenderer:
         cam = r.cam
         cx, cy = cam.iso_to_screen(z.x, z.y, z.z)
         shadow_blit(r, z.x, z.y, 34, 80, z.z)
+        if z.ztype == "waterfall":
+            # Distinct cyan water-ring makes this archetype readable even
+            # in dark/foggy scenes and separates it from the shared fallback
+            # sprites used by specialist variants.
+            ring_w = max(24, int(48 * cam.zoom))
+            ring_h = max(8, int(18 * cam.zoom))
+            ring_rect = (int(cx - ring_w / 2),
+                         int(cy - ring_h / 2 + 3 * cam.zoom),
+                         ring_w, ring_h)
+            pygame.draw.ellipse(r.screen, (48, 176, 205), ring_rect,
+                                max(2, int(2 * cam.zoom)))
+            inner = (ring_rect[0] + 5, ring_rect[1] + 2,
+                     max(4, ring_rect[2] - 10),
+                     max(3, ring_rect[3] - 4))
+            pygame.draw.ellipse(r.screen, (120, 224, 230), inner, 1)
 
         def zombie_frame(state, index):
             choices = frames.get(state) or frames["idle"]
@@ -137,8 +152,11 @@ class CharacterRenderer:
             # even when archetypes have different frame counts.
             phase = max(0.0, min(0.999999, float(index)))
             frame_index = min(len(choices) - 1, int(phase * len(choices)))
+            # Waterfall is a large signature infected; give its dedicated
+            # animation a slightly larger world presence than standard types.
+            sprite_zoom = cam.zoom * (1.18 if z.ztype == "waterfall" else 1.0)
             frame = scale_sprite(choices[frame_index],
-                                 r._scaled_cache, cam.zoom)
+                                 r._scaled_cache, sprite_zoom)
             if z.facing < 0:
                 frame = flip_frame(frame, r._flip_cache)
             return frame
