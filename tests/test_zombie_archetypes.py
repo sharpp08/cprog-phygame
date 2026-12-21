@@ -238,3 +238,38 @@ class TestZombieArchetypes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestOpeningSpawnVisibility(unittest.TestCase):
+    """The opening roster must not spawn behind tall scenery."""
+
+    @staticmethod
+    def _manager(obstacles):
+        from systems.world_manager import WorldManager
+
+        class FakeWorld:
+            @staticmethod
+            def cull_obstacles(minx, miny, maxx, maxy, pad=0.0):
+                return [o for o in obstacles
+                        if minx <= o.x <= maxx and miny <= o.y <= maxy]
+
+        class Tree:
+            tall = True
+
+            def __init__(self, x, y):
+                self.x, self.y = x, y
+
+        manager = object.__new__(WorldManager)
+        manager.world = FakeWorld()
+        return manager, Tree
+
+    def test_tall_tree_in_front_of_spawn_hides_it_even_outside_radius(self):
+        manager, Tree = self._manager([])
+        tree = Tree(14.5, 88.5)  # 2.5 tiles away, toward the camera
+        manager, _ = self._manager([tree])
+        self.assertTrue(manager._hidden_by_tall(12.5, 87.0))
+
+    def test_tall_tree_behind_spawn_does_not_hide_it(self):
+        manager, Tree = self._manager([])
+        manager, _ = self._manager([Tree(9.5, 85.5)])  # 3+ tiles behind
+        self.assertFalse(manager._hidden_by_tall(12.5, 87.0))
