@@ -34,16 +34,17 @@ class WorldManager:
                                     world=self.world)
         self.controller.safe_zones = [
             (float(self.world.start[0]), float(self.world.start[1]), 3.5)]
-        # Initial zombies scattered around the map at safe distances.
-        # Spawn at least 8 (acceptance criterion) around the starting area.
-        for i in range(8):
+        # Opening encounter showcases all eight authored infected sets.
+        # Special gameplay-only variants are introduced by later waves and
+        # horde events, so the opening remains readable while no authored
+        # animation family stays hidden for an entire run.
+        opening_roster = [
+            "regular", "ranger", "survey", "relay",
+            "bunker", "shrine", "stone", "waterfall",
+        ]
+        random.shuffle(opening_roster)
+        for zt in opening_roster:
             x, y = self._random_clear_tile_safe(player)
-            # Guarantee the Waterfall infected appears in a fresh run.
-            # Its stats are an early/mid-game threat, so keep it to one of the
-            # eight opening spawns rather than flooding the starting area.
-            # The other seven retain the existing regular/survey distribution.
-            zt = ("waterfall" if i == 7 else
-                  random.choice(["regular", "regular", "survey"]))
             z = self.controller.add_zombie(None, x, y, zt)
             z.path = self.nav.a_star((int(x), int(y)),
                                       (int(player.x), int(player.y)))
