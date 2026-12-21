@@ -280,6 +280,11 @@ ZOMBIE_SPRITE_FALLBACKS = {
     "armored": "stone",
     "stalker": "relay",
 }
+# The eight authored sprite families are all represented in the opening run.
+ZOMBIE_OPENING_ROSTER = (
+    "regular", "ranger", "survey", "relay",
+    "bunker", "shrine", "stone", "waterfall",
+)
 ZOMBIE_START_COUNT = 12
 ZOMBIE_MAX_ACTIVE = 42
 
