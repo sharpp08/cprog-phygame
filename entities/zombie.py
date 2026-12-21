@@ -312,11 +312,13 @@ class Zombie(Entity):
             dmg *= 0.70
         self.hp -= dmg
         self.hit_flash = 0.12
-        self._hit_anim_timer = max(self._hit_anim_timer, 0.22)
-        # Heavy impacts play the dedicated knockback sequence before the
-        # stagger/hit response. Small hits still use the Hit animation.
+        # Heavy impacts play the dedicated knockback sequence; light impacts
+        # play the complete Hit sequence. Do not run both timers in parallel,
+        # or the Hit animation would be almost over before it becomes visible.
         if dmg >= 20:
             self._knockback_anim_timer = max(self._knockback_anim_timer, 0.18)
+        else:
+            self._hit_anim_timer = max(self._hit_anim_timer, 0.22)
         # Recoil impulse away from the hit source (applied in apply_move).
         self._hit_knock = 0.5
         if isinstance(knock_dir, (tuple, list)) and len(knock_dir) >= 2:
