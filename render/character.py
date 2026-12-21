@@ -131,8 +131,13 @@ class CharacterRenderer:
         shadow_blit(r, z.x, z.y, 34, 80, z.z)
 
         def zombie_frame(state, index):
-            choices = frames.get(state, frames["idle"])
-            frame = scale_sprite(choices[index % len(choices)],
+            choices = frames.get(state) or frames["idle"]
+            # Entity animation values are normalized phases, not hard-coded
+            # frame numbers. This guarantees every authored frame is reached
+            # even when archetypes have different frame counts.
+            phase = max(0.0, min(0.999999, float(index)))
+            frame_index = min(len(choices) - 1, int(phase * len(choices)))
+            frame = scale_sprite(choices[frame_index],
                                  r._scaled_cache, cam.zoom)
             if z.facing < 0:
                 frame = flip_frame(frame, r._flip_cache)
@@ -160,6 +165,20 @@ class CharacterRenderer:
             ratio = max(0.0, z.hp / z.max_hp)
             bx = cx - bw / 2
             by = cy - spr.get_height() - 6
+            # Show the matching authored infected portrait beside its health
+            # bar. Archetypes sharing an animation source share that source's
+            # portrait too, so all eight portrait assets are used in combat.
+            portrait_source = config.ZOMBIE_SPRITE_FALLBACKS.get(
+                z.ztype, z.ztype)
+            portrait = r.assets.spr.get(
+                f"infected_portrait_{portrait_source}")
+            if portrait is not None:
+                portrait_size = max(12, int(20 * cam.zoom))
+                portrait = scale_sprite(
+                    portrait, r._scaled_cache,
+                    portrait_size / max(1, portrait.get_width()))
+                r.screen.blit(portrait, (bx - portrait.get_width() - 4,
+                                         by - portrait.get_height() // 2))
             pygame.draw.rect(r.screen, (40, 40, 40),
                              (bx, by, bw, max(2, int(3 * cam.zoom))))
             pygame.draw.rect(r.screen, (200, 50, 40),
