@@ -273,9 +273,9 @@ class OpeningCinematic:
             if key in ("thunder_far", "thunder_near"):
                 self.audio.play("thunder")
             elif key == "zombie_groan":
-                self.audio.play("zombie_groan")
+                self.audio.play("zombie_groan", volume=volume)
             elif key == "zombie_scream":
-                self.audio.play("zombie_scream")
+                self.audio.play("zombie_scream", volume=volume)
 
     def _init_title_typography(self) -> None:
         """Pre-render crisp horror title typography surfaces."""
@@ -624,7 +624,9 @@ class OpeningCinematic:
 
                 if "monster_scream" not in self._audio_triggers_fired:
                     self._audio_triggers_fired.add("monster_scream")
-                    self._play_sound("zombie_scream", volume=1.0)
+                    # Keep the opening jump-scare impactful without blasting
+                    # the player: 35% of the previous cinematic SFX level.
+                    self._play_sound("zombie_scream", volume=0.35)
 
             # Sudden camera impact & cut
             if t >= 32.0 and "camera_impact" not in self._audio_triggers_fired:
