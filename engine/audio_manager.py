@@ -560,12 +560,14 @@ class AudioManager:
         channel.set_volume(left, right)
         channel.play(self.sfx[name])
 
-    def play(self, name: str) -> None:
+    def play(self, name: str, volume: float = 1.0) -> None:
+        """Play a sound effect with an optional per-call volume multiplier."""
         if not self._ready or name not in self.sfx:
             return
         s = self.sfx[name]
         zombie_level = 0.80 if name.startswith("zombie_") else 1.0
-        s.set_volume(self.sfx_vol * self.master * zombie_level)
+        level = max(0.0, min(1.0, float(volume)))
+        s.set_volume(self.sfx_vol * self.master * zombie_level * level)
         s.play()
 
     def play_reload(self, weapon_kind: str) -> None:
