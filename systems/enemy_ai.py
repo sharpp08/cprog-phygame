@@ -65,7 +65,8 @@ class ZombieController:
 
     def add_zombie(self, z, x: float, y: float, ztype: str = "regular",
                    emerge: bool = True, style: str = None,
-                   duration: float = None) -> "Zombie":
+                   duration: float = None,
+                   play_spawn_audio: bool = True) -> "Zombie":
         from entities.zombie import Zombie
         z = Zombie(x, y, ztype)
         if self._world is not None:
@@ -87,7 +88,10 @@ class ZombieController:
             z.spawning = False
             z.state = "pursue"
         self.zombies.append(z)
-        if self._audio:
+        # Opening-roster callers can suppress this cue so a large group
+        # never stacks many monster vocals into one loud burst. Dynamic
+        # spawns keep the original emergence audio by default.
+        if play_spawn_audio and self._audio:
             self._audio.play("zombie_emerge" if style in ("fog", "forest")
                              else "zombie_groan")
         return z
