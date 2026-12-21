@@ -1067,7 +1067,8 @@ class Game:
                                        self.wm.active_pickups(),
                                        self.combat.bullets, self.dt,
                                        tension=tension,
-                                       grenades=self.combat.grenades)
+                                       grenades=self.combat.grenades,
+                                       enemy_projectiles=self.wm.controller.projectiles)
             self.hud.draw(self.screen, self.player, self.progression,
                           self.survival, self.dt,
                           horror=self.horror,
