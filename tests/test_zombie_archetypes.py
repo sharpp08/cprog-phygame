@@ -70,6 +70,12 @@ class TestZombieArchetypes(unittest.TestCase):
                 source_name = config.ZOMBIE_SPRITE_FALLBACKS.get(ztype, ztype)
                 self.assertTrue((infected_dir / source_name).is_dir())
 
+    def test_unknown_archetype_falls_back_to_regular_sprite_identity(self):
+        zombie = Zombie(10.0, 10.0, "missing_monster_type")
+        self.assertEqual(zombie.ztype, "regular")
+        self.assertEqual(zombie.kind, "zombie_regular")
+        self.assertIs(zombie.spec, config.ZOMBIE_TYPES["regular"])
+
     def test_special_archetypes_have_distinct_profiles(self):
         self.assertGreater(config.ZOMBIE_TYPES['tank']['hp'], config.ZOMBIE_TYPES['bunker']['hp'])
         self.assertGreater(config.ZOMBIE_TYPES['exploder']['damage'], config.ZOMBIE_TYPES['regular']['damage'])
