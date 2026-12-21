@@ -268,6 +268,18 @@ ZOMBIE_TYPES = {
     },
 }
 ZOMBIE_LEGACY_MAP = {}
+
+# Archetypes without dedicated sprite folders reuse the closest authored
+# infected animation set. Their gameplay identity/stats remain independent.
+ZOMBIE_SPRITE_FALLBACKS = {
+    "fast": "survey",
+    "tank": "bunker",
+    "crawler": "regular",
+    "exploder": "waterfall",
+    "screamer": "shrine",
+    "armored": "stone",
+    "stalker": "relay",
+}
 ZOMBIE_START_COUNT = 12
 ZOMBIE_MAX_ACTIVE = 42
 
