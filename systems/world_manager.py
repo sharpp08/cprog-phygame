@@ -167,6 +167,27 @@ class WorldManager:
                 best = (float(x), float(y))
         if best is not None:
             return best
+
+        # Random sampling can miss a valid open lane on dense generated maps.
+        # Exhaustively scan the map before falling back, so signature infected
+        # are never silently placed at the hidden/blocked world start.
+        fallback = None
+        fallback_distance = -1.0
+        for ty in range(1, self.world.H - 1):
+            for tx in range(1, self.world.W - 1):
+                if g.is_blocked(tx, ty):
+                    continue
+                if avoid_tall and self._hidden_by_tall(tx + 0.5, ty + 0.5):
+                    continue
+                distance = math.hypot(tx + 0.5 - player.x,
+                                      ty + 0.5 - player.y)
+                if distance > fallback_distance:
+                    fallback = (float(tx) + 0.5, float(ty) + 0.5)
+                    fallback_distance = distance
+        if fallback is not None:
+            return fallback
+
+        # Only a fully obstructed map reaches this final defensive fallback.
         return float(self.world.start[0]), float(self.world.start[1])
 
 
