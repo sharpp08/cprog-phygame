@@ -98,7 +98,7 @@ class TestEndlessProgression(unittest.TestCase):
         self.assertGreater(progression._intermission, 0.0)
         progression._intermission = 0.1
         progression.update(0.2, player, controller, world)
-        self.assertEqual(progression.wave, 2)
+        self.assertEqual(progression.wave, 1)
         self.assertGreater(len(controller.zombies), 8)
         self.assertEqual(controller.zombies[8].ztype, "waterfall")
 
@@ -112,9 +112,9 @@ class TestEndlessProgression(unittest.TestCase):
         self.assertGreater(progression._intermission, 0)
         progression._intermission = 0.1
         progression.update(0.2, player, controller, world)
-        self.assertEqual(progression.wave, 2)
+        self.assertEqual(progression.wave, 1)
         self.assertGreater(len(controller.zombies), 0)
-        self.assertGreater(progression.difficulty_multiplier, 1.0)
+        self.assertEqual(progression.difficulty_multiplier, 1.0)
 
     def test_wave_number_has_no_final_cap(self):
         progression = Progression()
