@@ -66,13 +66,18 @@ class HordeDirector:
             if len(chosen) >= capacity:
                 break
 
-        pool = ["regular"] * 6 + ["fast", "crawler"]
-        if elapsed >= 180:
-            pool += ["exploder", "stalker"]
-        if elapsed >= 360:
-            pool += ["armored", "screamer"]
-        if elapsed >= 600:
-            pool += ["tank"]
+        # Noise-attracted hordes can reinforce the complete infected roster.
+        # Dedicated archetypes remain common; specialist threats gain weight
+        # as the run progresses instead of being omitted from this spawn path.
+        pool = (
+            ["regular"] * 5 + ["survey"] * 3 + ["ranger"] * 2
+            + ["relay"] * 2 + ["waterfall"] * 2
+            + ["bunker", "shrine", "stone", "fast", "crawler"]
+        )
+        if elapsed >= 120:
+            pool += ["exploder", "stalker", "screamer"]
+        if elapsed >= 240:
+            pool += ["armored", "tank"]
         spawned = 0
         for x, y in chosen:
             controller.add_zombie(None, x, y, self.rng.choice(pool))
