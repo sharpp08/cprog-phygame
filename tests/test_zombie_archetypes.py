@@ -61,6 +61,15 @@ class TestZombieArchetypes(unittest.TestCase):
                 self.assertEqual(zombie.kind, 'zombie_' + ztype)
                 self.assertIs(zombie.spec, config.ZOMBIE_TYPES[ztype])
 
+    def test_every_archetype_has_an_existing_sprite_source(self):
+        from pathlib import Path
+
+        infected_dir = Path(config.PROJECT_ROOT) / "assets" / "sprites" / "infected"
+        for ztype in config.ZOMBIE_TYPES:
+            with self.subTest(ztype=ztype):
+                source_name = config.ZOMBIE_SPRITE_FALLBACKS.get(ztype, ztype)
+                self.assertTrue((infected_dir / source_name).is_dir())
+
     def test_special_archetypes_have_distinct_profiles(self):
         self.assertGreater(config.ZOMBIE_TYPES['tank']['hp'], config.ZOMBIE_TYPES['bunker']['hp'])
         self.assertGreater(config.ZOMBIE_TYPES['exploder']['damage'], config.ZOMBIE_TYPES['regular']['damage'])
