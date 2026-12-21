@@ -16,7 +16,9 @@ class Zombie(Entity):
     RUN_THRESHOLDS = {
         "regular": 0.66, "ranger": 0.62, "survey": 0.40,
         "relay": 0.55, "bunker": 0.78, "shrine": 0.65,
-        "stone": 0.70, "waterfall": 0.45,
+        "stone": 0.70, "waterfall": 0.45, "fast": 0.38,
+        "tank": 0.86, "crawler": 0.30, "exploder": 0.52,
+        "screamer": 0.62, "armored": 0.78, "stalker": 0.42,
     }
     CHASE_STATES = ("pursue", "investigating", "searching")
 
@@ -84,6 +86,9 @@ class Zombie(Entity):
             "regular": 0.57, "ranger": 0.65, "survey": 0.82,
             "relay": 0.75, "bunker": 0.52, "shrine": 0.60,
             "stone": 0.58, "waterfall": 0.80,
+            "fast": 1.05, "tank": 0.42, "crawler": 0.95,
+            "exploder": 0.72, "screamer": 0.62,
+            "armored": 0.48, "stalker": 0.90,
         }
         self._gait_rate = gait_rates.get(ztype, 0.68) * random.uniform(0.95, 1.05)
         self._sway = random.uniform(0.5, 1.0)   # body sway amplitude
@@ -104,6 +109,9 @@ class Zombie(Entity):
             "regular": 0.9, "ranger": 1.0, "survey": 1.15,
             "relay": 1.05, "bunker": 0.6, "shrine": 0.95,
             "stone": 0.7, "waterfall": 1.1,
+            "fast": 1.25, "tank": 0.48, "crawler": 0.62,
+            "exploder": 1.05, "screamer": 0.92,
+            "armored": 0.58, "stalker": 1.15,
         }.get(ztype, 0.9)
         # Extended AI state support
         self.search_timer = 0.0
