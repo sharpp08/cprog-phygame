@@ -10,12 +10,12 @@ import config
 class Progression:
     """Owns the endless run clock, wave pacing and run statistics.
 
-    Wave one is the eight infected placed by WorldManager at run start.
-    Subsequent waves begin after a short clear-area recovery interval. There
+    Wave one is delayed briefly, then spawns across the map's landmark and
+    forest regions. Subsequent waves reinforce before the horde is cleared. There
     is deliberately no terminal wave or victory state.
     """
 
-    MAX_ACTIVE_WAVE_ENEMIES = 48
+    MAX_ACTIVE_WAVE_ENEMIES = 42
     # Keep pressure on the survivor: reinforce before the final infected dies.
     REINFORCE_AT_ACTIVE = 14
     INTERMISSION_SECONDS = 1.8
@@ -196,6 +196,7 @@ class Progression:
                 if not controller.grid.is_blocked(int(x), int(y)):
                     candidates.append((x, y))
         return random.choice(candidates) if candidates else None
+
     @staticmethod
     def wave_zombie_types(wave: int) -> tuple[str, ...]:
         """Return the infected roster unlocked for a given survival wave."""
@@ -210,8 +211,8 @@ class Progression:
             types += ["tank"]
         return tuple(types)
 
-    def start_wave(self, player, controller, world) -> int:
-        if self._initial_wave_pending:
+    def start_wave(self, player, controller, world, initial=False) -> int:
+        if initial:
             self._initial_wave_pending = False
         else:
             self.wave += 1
@@ -284,7 +285,8 @@ class Progression:
             return
         self._intermission -= dt
         if self._intermission <= 0.0:
-            self.start_wave(player, controller, world)
+            self.start_wave(player, controller, world,
+                            initial=self._initial_wave_pending)
 
     def check_lose(self, player) -> bool:
         if player.dead and self.state == "playing":
