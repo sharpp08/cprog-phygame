@@ -38,7 +38,8 @@ class WorldManager:
         # Spawn at least 8 (acceptance criterion) around the starting area.
         for i in range(8):
             x, y = self._random_clear_tile_safe(player)
-            zt = random.choice(["regular", "regular", "fast"])
+            # Use the configured Runner replacement; "fast" is a legacy key.
+            zt = random.choice(["regular", "regular", "survey"])
             z = self.controller.add_zombie(None, x, y, zt)
             z.path = self.nav.a_star((int(x), int(y)),
                                       (int(player.x), int(player.y)))
