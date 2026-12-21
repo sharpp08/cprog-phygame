@@ -66,7 +66,13 @@ class GridMap:
                 for tx in range(tx0, tx1 + 1):
                     if not self.is_blocked(tx, ty):
                         continue
-                    if self.blocks[ty][tx] == config.BLOCK_TREE:
+                    # Out-of-bounds tiles are solid (see is_blocked), but
+                    # they have no backing row/cell in self.blocks. Only
+                    # inspect the tile code after confirming it is in range;
+                    # boundary tiles then use the ordinary solid-rectangle
+                    # resolution below.
+                    if (self.in_bounds(tx, ty) and
+                            self.blocks[ty][tx] == config.BLOCK_TREE):
                         ox, oy = tx + 0.5, ty + 0.5
                         tree_r = self.circle_blocks.get((tx, ty), 0.34)
                         dx, dy = cx - ox, cy - oy
