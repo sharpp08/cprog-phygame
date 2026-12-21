@@ -102,6 +102,41 @@ class TestZombieArchetypes(unittest.TestCase):
                             f"{ztype!r} has no {state} frames in {source_dir}",
                         )
 
+
+    def test_hit_and_knockback_states_advance_through_their_animation(self):
+        zombie = Zombie(10.0, 10.0, "regular")
+        zombie.spawning = False
+        zombie.on_hit(5.0, None)
+        zombie.update(0.05)
+        self.assertEqual(zombie.anim_state, "hit")
+        self.assertGreater(zombie.frame_index, 0.0)
+
+        zombie.on_hit(30.0, None)
+        zombie.update(0.05)
+        self.assertEqual(zombie.anim_state, "knockback")
+        self.assertGreater(zombie.frame_index, 0.0)
+
+    def test_animation_frame_progress_is_normalized_for_variable_asset_counts(self):
+        for ztype in config.ZOMBIE_TYPES:
+            with self.subTest(ztype=ztype):
+                zombie = Zombie(10.0, 10.0, ztype)
+                zombie.spawning = False
+                zombie.moving = True
+                zombie._actual_speed = zombie.speed
+                zombie.state = "pursue"
+                zombie.update(0.05)
+                self.assertGreaterEqual(zombie.frame_index, 0.0)
+                self.assertLess(zombie.frame_index, 1.0)
+
+    def test_all_eight_infected_portraits_exist(self):
+        from pathlib import Path
+
+        portrait_dir = Path(config.PROJECT_ROOT) / "assets" / "sprites" / "infected" / "portraits"
+        for name in ("bunker", "ranger", "regular", "relay",
+                     "shrine", "stone", "survey", "waterfall"):
+            with self.subTest(name=name):
+                self.assertTrue((portrait_dir / f"{name}.png").is_file())
+
     def test_unknown_archetype_falls_back_to_regular_sprite_identity(self):
         zombie = Zombie(10.0, 10.0, "missing_monster_type")
         self.assertEqual(zombie.ztype, "regular")
