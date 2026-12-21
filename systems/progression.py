@@ -160,17 +160,22 @@ class Progression:
         active = self._alive_total(controller)
         capacity = max(0, self.MAX_ACTIVE_WAVE_ENEMIES - active)
         requested = min(6 + self.wave * 2, 32, capacity)
-        types = ["regular", "survey"]
+        # The eight authored archetypes are introduced in the opening
+        # encounter. Add every gameplay-special variant in clear difficulty
+        # tiers so all fifteen configured infected types appear in normal
+        # wave progression, even when the player never fires a weapon.
+        types = [
+            "regular", "ranger", "survey", "relay",
+            "bunker", "shrine", "stone", "waterfall",
+        ]
         if self.wave >= 2:
-            types += ["survey", "relay"]
+            types += ["fast", "crawler"]
         if self.wave >= 3:
-            types += ["ranger"]
+            types += ["exploder", "stalker"]
         if self.wave >= 4:
-            types += ["relay", "stone", "waterfall"]
-        if self.wave >= 6:
-            types += ["shrine"]
-        if self.wave >= 9:
-            types += ["bunker"]
+            types += ["screamer", "armored"]
+        if self.wave >= 5:
+            types += ["tank"]
         spawned = 0
         used = []
         for index in range(requested):
