@@ -365,7 +365,7 @@ class ZombieController:
         z._scream_timer = max(0.0, getattr(z, "_scream_timer", 0.0) - dt)
         if can_see:
             z.last_known = (p.x, p.y)
-            z.search_timer = 3.5
+            z.search_timer = 12.0
             z.suspicion = min(1.0, getattr(z, "suspicion", 0.0) + dt * 1.5)
             z.alerted = True
             # group alert: nearby zombies react
@@ -383,6 +383,10 @@ class ZombieController:
         if d <= z.attack_range and can_see:
             z.state = "attack"
         elif can_see:
+            z.state = "pursue"
+        elif getattr(z, "alerted", False) and z.search_timer > 0:
+            # Once a pack has acquired the survivor, keep hunting the last
+            # known position instead of immediately returning to idle.
             z.state = "pursue"
         elif noise_target is not None:
             z.state = "investigating"
@@ -428,11 +432,13 @@ class ZombieController:
             sx, sy = self._separation(z, dt)
             vx += sx * 0.9
             vy += sy * 0.9
-            spd_mult = 1.0 + 0.50 * sanity_pressure
+            # Aggressive baseline keeps pressure high even at full sanity.
+            # Archetypes still retain their intended movement identities.
+            spd_mult = 1.32 + 0.38 * sanity_pressure
             if z.ztype == "crawler":
-                spd_mult = 0.85
+                spd_mult = 1.12 + 0.25 * sanity_pressure
             elif z.state == "stalking":
-                spd_mult = 0.72
+                spd_mult = 1.18
             # As sanity collapses, pursuit becomes less coordinated and more
             # violent: infected weave unpredictably while closing the gap.
             if sanity_pressure > 0.25:
@@ -444,8 +450,10 @@ class ZombieController:
                          speed_multiplier=spd_mult)
         elif z.state == "attack":
             z.apply_move(0.0, 0.0, dt, self.grid)
-            if z._attack_timer <= 0 and d <= z.attack_range * 1.05:
-                z._attack_timer = z.attack_cd * (1.0 - 0.28 * sanity_pressure)
+            if z._attack_timer <= 0 and d <= z.attack_range * 1.25:
+                # Faster attack cadence makes close encounters dangerous.
+                z._attack_timer = max(0.24, z.attack_cd *
+                                      (0.68 - 0.18 * sanity_pressure))
                 attack_kind = z.spec.get("attack_kind", "melee")
                 if attack_kind != "melee":
                     # Ranged archetypes launch a real visible projectile. The
@@ -496,24 +504,32 @@ class ZombieController:
         sanity_pressure = 1.0 - max(0.0, min(100.0, self.sanity)) / 100.0
         # At critical sanity the infected seem to sense the survivor through
         # darkness, overriding their normal reduced vision without a lamp.
-        range_scale = (1.12 if flashlight else 0.68) + 0.75 * sanity_pressure
+        # Infected are hunters, not passive sentries: the flashlight helps
+        # them notice the survivor, but darkness no longer makes them blind.
+        range_scale = (1.55 if flashlight else 1.18) + 0.65 * sanity_pressure
         if crouching:
             # Stalkers hunt low to the ground and are far less fooled by a
             # crouched silhouette than the shambling archetypes.
-            range_scale *= 0.82 if ztype == "stalker" else 0.58
+            range_scale *= 0.90 if ztype == "stalker" else 0.82
         if ztype == "screamer":
             # Screamers are the pack's lookouts: they notice movement first.
             range_scale *= 1.16
-        range_scale *= 1.0 - 0.18 * max(0.0, min(1.0, self.rain_amount))
-        if distance >= z.detect * range_scale:
+        range_scale *= 1.0 - 0.08 * max(0.0, min(1.0, self.rain_amount))
+        if distance >= z.detect * range_scale * 1.25:
             return False
         steps = max(1, int(distance / 0.45))
         for index in range(1, steps):
             t = index / steps
             x = z.x + (player.x - z.x) * t
             y = z.y + (player.y - z.y) * t
-            if self.grid.is_blocked(int(x), int(y)):
-                return False
+            tx, ty = int(x), int(y)
+            if self.grid.is_blocked(tx, ty):
+                # Dense trees/foliage should not make infected forget a
+                # survivor they can hear moving nearby; solid walls and water
+                # still block direct visual acquisition.
+                block = self.grid.blocks[ty][tx]
+                if block in (config.BLOCK_SOLID, config.BLOCK_WATER):
+                    return False
         return True
 
     def _alert_nearby(self, source, radius: float) -> None:
@@ -529,7 +545,7 @@ class ZombieController:
             dy = z.y - source.y
             if dx * dx + dy * dy <= r2:
                 z.last_known = lk
-                z.search_timer = max(getattr(z, "search_timer", 0.0), 2.0)
+                z.search_timer = max(getattr(z, "search_timer", 0.0), 12.0)
                 z.suspicion = max(getattr(z, "suspicion", 0.0), 0.5)
                 z.alerted = True
                 if z.state in ("idle", "wandering"):
