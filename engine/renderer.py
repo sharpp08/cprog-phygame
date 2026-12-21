@@ -148,6 +148,7 @@ class Renderer:
 
     def _pass_projectiles(self, ctx: dict) -> None:
         self._draw_bullets(ctx["bullets"])
+        self._draw_enemy_projectiles(ctx.get("enemy_projectiles", ()))
         self._draw_grenades(ctx["grenades"])
 
     def _pass_particles(self, ctx: dict) -> None:
@@ -157,7 +158,8 @@ class Renderer:
         self._apply_lighting(ctx["world"], ctx["player"], ctx["zombies"])
 
     def draw_world(self, world, player, zombies: Sequence, pickups: Sequence,
-                   bullets: Sequence, grenades: Sequence = ()) -> None:
+                   bullets: Sequence, grenades: Sequence = (),
+                   enemy_projectiles: Sequence = ()) -> None:
         cam = self.cam
         bounds = self._cull_bounds()
         minx, miny, maxx, maxy = bounds
@@ -170,6 +172,7 @@ class Renderer:
         context = {
             "world": world, "player": player, "zombies": zombies,
             "pickups": pickups, "bullets": bullets, "grenades": grenades,
+            "enemy_projectiles": enemy_projectiles,
             "bounds": bounds, "visible_obstacles": visible_obstacles,
             "items": items,
         }
@@ -192,6 +195,7 @@ class Renderer:
                 "zombies": len(zombies),
                 "pickups": len(pickups),
                 "bullets": len(bullets),
+                "enemy_projectiles": len(enemy_projectiles),
                 "cam_x": cam_x, "cam_y": cam_y, "cam_zoom": cam.zoom,
                 "player_x": player.x if player else 0.0,
                 "player_y": player.y if player else 0.0,
@@ -303,6 +307,47 @@ class Renderer:
             if b.pellets > 1:
                 p = self._scale_sprite(self.assets.spr["pellet"])
                 self.screen.blit(p, (x - 3 * cam.zoom, y - 3 * cam.zoom))
+
+    def _draw_enemy_projectiles(self, projectiles) -> None:
+        """Draw readable hostile attack trails in the isometric world."""
+        cam = self.cam
+        for shot in projectiles:
+            x, y = cam.iso_to_screen(shot["x"], shot["y"], shot.get("z", 0.34))
+            px, py = cam.iso_to_screen(
+                shot.get("prev_x", shot["x"] - shot["vx"] * 0.12),
+                shot.get("prev_y", shot["y"] - shot["vy"] * 0.12),
+                shot.get("z", 0.34))
+            color = tuple(shot.get("color", (235, 205, 140)))
+            kind = shot.get("kind", "ranged_hitscan")
+            radius = max(3, int((5 if kind != "projectile_lob" else 7) * cam.zoom))
+            # Bright outer trail plus a pale core stays readable against the
+            # dark forest and the bright water/shrine scenery.
+            pygame.draw.line(self.screen, color, (int(px), int(py)),
+                             (int(x), int(y)), max(2, radius // 2))
+            core = tuple(min(255, int(channel * 0.72 + 70)) for channel in color)
+            if kind == "wave_cone":
+                pygame.draw.circle(self.screen, color, (int(x), int(y)),
+                                   radius + 3, max(2, int(2 * cam.zoom)))
+                pygame.draw.circle(self.screen, core, (int(x), int(y)),
+                                   max(2, radius // 2))
+            elif kind == "projectile_lob":
+                pygame.draw.ellipse(
+                    self.screen, (20, 25, 22),
+                    (int(x - radius), int(y + radius * 0.45),
+                     radius * 2, max(2, radius)))
+                pygame.draw.circle(self.screen, color, (int(x), int(y)), radius)
+                pygame.draw.circle(self.screen, core, (int(x - radius * 0.25),
+                                   int(y - radius * 0.25)), max(2, radius // 3))
+            elif kind == "projectile_slash":
+                pygame.draw.circle(self.screen, color, (int(x), int(y)), radius)
+                pygame.draw.line(self.screen, (255, 220, 230),
+                                 (int(x - radius), int(y + radius)),
+                                 (int(x + radius), int(y - radius)),
+                                 max(2, int(2 * cam.zoom)))
+            else:
+                pygame.draw.circle(self.screen, color, (int(x), int(y)), radius)
+                pygame.draw.circle(self.screen, core, (int(x), int(y)),
+                                   max(2, radius // 2))
 
     def _draw_grenades(self, grenades) -> None:
         for grenade in grenades:
@@ -520,7 +565,8 @@ class Renderer:
     # ------------------------------------------------------------------
     def render_frame(self, world, player, zombies, pickups, bullets,
                      dt: float, tension: float = 0.0,
-                     grenades: Sequence = ()) -> None:
+                     grenades: Sequence = (),
+                     enemy_projectiles: Sequence = ()) -> None:
         """Render one full frame: world -> rain -> lighting ->
         lightweight atmospheric rendering. The HUD is drawn by the caller
         on top of the result, so UI stays perfectly readable."""
@@ -530,7 +576,7 @@ class Renderer:
         self.screen.fill((30, 26, 20))
         # Draw directly to the display surface. No intermediate full-screen
         # buffers or per-pixel image transforms are used.
-        self.draw_world(world, player, zombies, pickups, bullets, grenades)
+        self.draw_world(world, player, zombies, pickups, bullets, grenades, enemy_projectiles)
         self._draw_rain(dt, world)
         self._draw_weather_tint()
         if player is not None:
