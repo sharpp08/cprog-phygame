@@ -49,17 +49,28 @@ class WorldManager:
         for index, zt in enumerate(opening_roster):
             base_radius = 5.0 if zt == "waterfall" else (
                 6.5 if zt == "shrine" else 8.0)
+            # Keep Waterfall close, in a visually open lane, and fully visible
+            # from the first gameplay frames instead of hiding its emergence
+            # behind a tall tree/shrine canopy.
+            is_waterfall = zt == "waterfall"
             position = self._opening_spawn_position(
-                player, index, occupied, base_radius=base_radius)
+                player, index, occupied, base_radius=4.5 if is_waterfall else base_radius,
+                avoid_tall=is_waterfall)
             if position is None:
                 # Keep the full roster even on unusually obstructed maps.
-                position = self._random_clear_tile_safe(player)
+                position = self._random_clear_tile_safe(
+                    player, min_dist=4.5 if is_waterfall else 6.0,
+                    avoid_tall=is_waterfall)
             x, y = position
             occupied.append(position)
             # Do not play 15 overlapping groans/emergence vocals when
             # New Game starts; ambient and combat sounds begin naturally later.
+            # Waterfall enters immediately so its dedicated sprite is visible
+            # from the opening encounter; the other infected keep their
+            # emergence animations.
             z = self.controller.add_zombie(
-                None, x, y, zt, play_spawn_audio=False)
+                None, x, y, zt, emerge=not is_waterfall,
+                play_spawn_audio=False)
             # The opening roster includes a Screamer. Give it an initial
             # cooldown so it cannot trigger its alert scream immediately
             # when the player presses START and the world becomes active.
@@ -89,6 +100,12 @@ class WorldManager:
                     continue
                 if self.grid.is_blocked(ix, iy):
                     continue
+                if avoid_tall:
+                    nearby_tall = self.world.cull_obstacles(
+                        x - 2.4, y - 2.4, x + 2.4, y + 2.4, pad=0.0)
+                    if any(o.tall and math.hypot(x - o.x, y - o.y) < 2.4
+                           for o in nearby_tall):
+                        continue
                 if any(math.hypot(x - ox, y - oy) < 1.8
                        for ox, oy in occupied):
                     continue
@@ -105,7 +122,8 @@ class WorldManager:
             return float(x), float(y)
         return float(self.world.start[0]), float(self.world.start[1])
 
-    def _random_clear_tile_safe(self, player, min_dist: float = 6.0):
+    def _random_clear_tile_safe(self, player, min_dist: float = 6.0,
+                                avoid_tall: bool = False):
         """Find a clear tile at least ``min_dist`` tiles from the player
         so initial zombies do not spawn on top of the survivor."""
         import math
@@ -117,6 +135,12 @@ class WorldManager:
             y = random.randint(2, self.world.H - 3)
             if g.is_blocked(x, y):
                 continue
+            if avoid_tall:
+                nearby_tall = self.world.cull_obstacles(
+                    x - 2.4, y - 2.4, x + 2.4, y + 2.4, pad=0.0)
+                if any(o.tall and math.hypot(x - o.x, y - o.y) < 2.4
+                       for o in nearby_tall):
+                    continue
             d = math.hypot(x - player.x, y - player.y)
             if d >= min_dist:
                 return float(x), float(y)
