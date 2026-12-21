@@ -15,10 +15,10 @@ class Progression:
     is deliberately no terminal wave or victory state.
     """
 
-    MAX_ACTIVE_WAVE_ENEMIES = 40
+    MAX_ACTIVE_WAVE_ENEMIES = 48
     # Keep pressure on the survivor: reinforce before the final infected dies.
-    REINFORCE_AT_ACTIVE = 8
-    INTERMISSION_SECONDS = 3.5
+    REINFORCE_AT_ACTIVE = 14
+    INTERMISSION_SECONDS = 1.8
 
     # Permanent run perks chosen at each survivor level. They are applied to
     # the player entity and also stored as counts for the HUD and save file.
@@ -38,6 +38,7 @@ class Progression:
         self.kills = 0
         self.time = 0.0
         self.wave = 1
+        self._initial_wave_pending = True
         self.difficulty_multiplier = 1.0
         self._intermission = 0.0
         self._wave_notice = False
@@ -129,35 +130,72 @@ class Progression:
     def _alive_total(controller) -> int:
         return sum(1 for zombie in controller.zombies if zombie.alive)
 
-    def _spawn_position(self, player, controller, world):
-        """Choose a clear spawn lane safely away from the survivor."""
-        candidates = []
-        for point in getattr(controller, "_spawn_points", ()):
-            x, y = float(point[0]), float(point[1])
-            distance = math.hypot(x - player.x, y - player.y)
-            if 9.0 <= distance <= 25.0 and not controller.grid.is_blocked(
-                    int(x), int(y)):
-                candidates.append((x, y, distance))
-        # If authored edge lanes are unavailable, search radial approach
-        # points. Never spawn within nine tiles or inside blocked geometry.
-        if not candidates:
-            for index in range(32):
-                angle = math.tau * index / 32.0
-                radius = 11.0 + (index % 4) * 2.0
-                x = player.x + math.cos(angle) * radius
-                y = player.y + math.sin(angle) * radius
-                if not (1.0 <= x < world.W - 1 and
-                        1.0 <= y < world.H - 1):
+    @staticmethod
+    def _spawn_regions(world, controller):
+        """Build distinct landmark and outer-forest spawn regions."""
+        w = int(getattr(world, "W", getattr(controller, "w", 96)))
+        h = int(getattr(world, "H", getattr(controller, "h", 96)))
+        regions = []
+        for record in getattr(world, "landmarks", ()):
+            try:
+                regions.append((str(record.get("name", "Landmark")),
+                                float(record["x"]), float(record["y"])))
+            except (AttributeError, KeyError, TypeError, ValueError):
+                continue
+        for name, attr in (("Shrine Grove", "shrine"),
+                           ("Waterfall Basin", "waterfall"),
+                           ("Ancient Ruins", "ruin")):
+            point = getattr(world, attr, None)
+            if point:
+                regions.append((name, float(point[0]), float(point[1])))
+        regions.extend((("Northern Forest", w * 0.5, 3.5),
+                        ("Eastern Forest", w - 4.0, h * 0.5),
+                        ("Southern Forest", w * 0.5, h - 4.0),
+                        ("Western Forest", 3.5, h * 0.5)))
+        unique, seen = [], set()
+        for name, x, y in regions:
+            key = (round(x), round(y))
+            if key not in seen:
+                seen.add(key)
+                unique.append((name, x, y))
+        return unique
+
+    def _spawn_position(self, player, controller, world, region_index=0):
+        """Choose a clear spawn lane near one selected map region."""
+        w = int(getattr(world, "W", getattr(controller, "w", 96)))
+        h = int(getattr(world, "H", getattr(controller, "h", 96)))
+        regions = self._spawn_regions(world, controller)
+        if regions:
+            _name, ax, ay = regions[region_index % len(regions)]
+            for _ in range(48):
+                angle = random.random() * math.tau
+                radius = random.uniform(3.5, 9.0)
+                x, y = ax + math.cos(angle) * radius, ay + math.sin(angle) * radius
+                if not (1.0 <= x < w - 1 and 1.0 <= y < h - 1):
+                    continue
+                if math.hypot(x - player.x, y - player.y) < 9.0:
                     continue
                 if controller.grid.is_blocked(int(x), int(y)):
                     continue
-                candidates.append((x, y, radius))
+                return float(x), float(y)
+        candidates = []
+        points = getattr(world, "spawn_points",
+                         getattr(controller, "_spawn_points", ()))
+        for point in points:
+            x, y = float(point[0]), float(point[1])
+            distance = math.hypot(x - player.x, y - player.y)
+            if (9.0 <= distance <= 32.0 and 1.0 <= x < w - 1 and
+                    1.0 <= y < h - 1 and
+                    not controller.grid.is_blocked(int(x), int(y))):
+                candidates.append((x, y))
         if not candidates:
-            return None
-        # Randomise among valid lanes to avoid a predictable spawn direction.
-        random.shuffle(candidates)
-        return candidates[0][0], candidates[0][1]
-
+            for _ in range(64):
+                x, y = random.uniform(1.0, w - 2.0), random.uniform(1.0, h - 2.0)
+                if math.hypot(x - player.x, y - player.y) < 9.0:
+                    continue
+                if not controller.grid.is_blocked(int(x), int(y)):
+                    candidates.append((x, y))
+        return random.choice(candidates) if candidates else None
     @staticmethod
     def wave_zombie_types(wave: int) -> tuple[str, ...]:
         """Return the infected roster unlocked for a given survival wave."""
@@ -173,11 +211,14 @@ class Progression:
         return tuple(types)
 
     def start_wave(self, player, controller, world) -> int:
-        self.wave += 1
+        if self._initial_wave_pending:
+            self._initial_wave_pending = False
+        else:
+            self.wave += 1
         self.difficulty_multiplier = 1.0 + (self.wave - 1) * 0.035
         active = self._alive_total(controller)
         capacity = max(0, self.MAX_ACTIVE_WAVE_ENEMIES - active)
-        requested = min(10 + self.wave * 3, 32, capacity)
+        requested = min(14 + self.wave * 4, 36, capacity)
         # The eight authored archetypes are introduced in the opening
         # encounter. Add every gameplay-special variant in clear difficulty
         # tiers so all fifteen configured infected types appear in normal
@@ -186,7 +227,7 @@ class Progression:
         spawned = 0
         used = []
         for index in range(requested):
-            position = self._spawn_position(player, controller, world)
+            position = self._spawn_position(player, controller, world, index)
             if position is None:
                 break
             # Spread a wave across available lanes; avoid stacking spawn points.
