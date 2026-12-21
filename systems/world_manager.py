@@ -34,18 +34,48 @@ class WorldManager:
                                     world=self.world)
         self.controller.safe_zones = [
             (float(self.world.start[0]), float(self.world.start[1]), 3.5)]
-        # Opening encounter showcases all eight authored infected sets.
-        # Special gameplay-only variants are introduced by later waves and
-        # horde events, so the opening remains readable while no authored
-        # animation family stays hidden for an entire run.
+        # Spawn the complete 15-archetype roster near the survivor so every
+        # monster is encountered immediately, not hidden behind later waves.
+        # Spread them around a safe ring and reject blocked/overlapping tiles.
         opening_roster = list(config.ZOMBIE_OPENING_ROSTER)
         random.shuffle(opening_roster)
-        for zt in opening_roster:
-            x, y = self._random_clear_tile_safe(player)
+        occupied = []
+        for index, zt in enumerate(opening_roster):
+            position = self._opening_spawn_position(player, index, occupied)
+            if position is None:
+                # Keep the full roster even on unusually obstructed maps.
+                position = self._random_clear_tile_safe(player)
+            x, y = position
+            occupied.append(position)
             z = self.controller.add_zombie(None, x, y, zt)
             z.path = self.nav.a_star((int(x), int(y)),
                                       (int(player.x), int(player.y)))
             z.path_i = 0
+
+    def _opening_spawn_position(self, player, index: int, occupied):
+        """Find a clear, non-overlapping spawn near the player for the opening roster."""
+        import math
+
+        # Search expanding rings so the full roster remains in the active
+        # encounter area without spawning directly on top of the survivor.
+        golden_angle = math.pi * (3.0 - math.sqrt(5.0))
+        for ring in range(4):
+            radius = 8.0 + ring * 2.0
+            for attempt in range(36):
+                angle = (index * golden_angle + attempt * 0.31) % math.tau
+                x = player.x + math.cos(angle) * radius
+                y = player.y + math.sin(angle) * radius
+                ix, iy = int(x), int(y)
+                if not (1 <= ix < self.world.W - 1 and
+                        1 <= iy < self.world.H - 1):
+                    continue
+                if self.grid.is_blocked(ix, iy):
+                    continue
+                if any(math.hypot(x - ox, y - oy) < 1.8
+                       for ox, oy in occupied):
+                    continue
+                return float(x), float(y)
+        return None
 
     def _random_clear_tile(self):
         g = self.world.grid
