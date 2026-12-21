@@ -220,10 +220,9 @@ class Progression:
         active = self._alive_total(controller)
         capacity = max(0, self.MAX_ACTIVE_WAVE_ENEMIES - active)
         requested = min(14 + self.wave * 4, 36, capacity)
-        # The eight authored archetypes are introduced in the opening
-        # encounter. Add every gameplay-special variant in clear difficulty
-        # tiers so all fifteen configured infected types appear in normal
-        # wave progression, even when the player never fires a weapon.
+        # Keep every configured archetype eligible from the first horde.
+        # Later waves add specialist variants at their intended difficulty
+        # tiers, so the full infected roster appears through normal play.
         types = list(self.wave_zombie_types(self.wave))
         spawned = 0
         used = []
@@ -280,7 +279,7 @@ class Progression:
         if self._intermission <= 0.0:
             self._intermission = self.INTERMISSION_SECONDS
             self.notify(
-                "INFECTED REINFORCEMENTS APPROACHING",
+                "INFECTED APPROACHING FROM THE BIOMES",
                 self.INTERMISSION_SECONDS)
             return
         self._intermission -= dt
