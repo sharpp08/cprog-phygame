@@ -72,14 +72,35 @@ class TestZombieArchetypes(unittest.TestCase):
                 self.assertEqual(zombie.kind, 'zombie_' + ztype)
                 self.assertIs(zombie.spec, config.ZOMBIE_TYPES[ztype])
 
-    def test_every_archetype_has_an_existing_sprite_source(self):
+    def test_every_archetype_has_a_complete_sprite_animation_source(self):
         from pathlib import Path
 
         infected_dir = Path(config.PROJECT_ROOT) / "assets" / "sprites" / "infected"
+        states = ("Idle", "Walk", "Run", "Attack", "Hit", "Knockback", "Die")
+        missing_own_folders = {
+            ztype for ztype in config.ZOMBIE_TYPES
+            if not (infected_dir / ztype).is_dir()
+        }
+
+        # Every archetype without its own authored folder must have an
+        # explicit fallback. No implicit Regular or Idle substitution.
+        self.assertEqual(missing_own_folders, set(config.ZOMBIE_SPRITE_FALLBACKS))
+
         for ztype in config.ZOMBIE_TYPES:
             with self.subTest(ztype=ztype):
-                source_name = config.ZOMBIE_SPRITE_FALLBACKS.get(ztype, ztype)
-                self.assertTrue((infected_dir / source_name).is_dir())
+                own_dir = infected_dir / ztype
+                source_name = (
+                    ztype if own_dir.is_dir()
+                    else config.ZOMBIE_SPRITE_FALLBACKS[ztype]
+                )
+                source_dir = infected_dir / source_name
+                self.assertTrue(source_dir.is_dir(), source_name)
+                for state in states:
+                    with self.subTest(state=state, source=source_name):
+                        self.assertTrue(
+                            list(source_dir.glob(f"{state}_*.png")),
+                            f"{ztype!r} has no {state} frames in {source_dir}",
+                        )
 
     def test_unknown_archetype_falls_back_to_regular_sprite_identity(self):
         zombie = Zombie(10.0, 10.0, "missing_monster_type")
