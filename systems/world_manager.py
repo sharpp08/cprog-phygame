@@ -81,6 +81,31 @@ class WorldManager:
                                       (int(player.x), int(player.y)))
             z.path_i = 0
 
+    def _hidden_by_tall(self, x: float, y: float) -> bool:
+        """True if a tall obstacle would draw over a character at (x, y).
+
+        The renderer is isometric: tall sprites extend *upward* on screen and
+        are drawn after anything behind them (larger x + y). A tree a few
+        tiles toward the camera can therefore cover a character even when it
+        is well outside a simple world-space radius, so test in screen space:
+        reject tall obstacles that are in front (up to ~6 depth units) and
+        within ~3 tiles laterally, plus anything very close in any direction.
+        """
+        import math
+        nearby = self.world.cull_obstacles(
+            x - 3.0, y - 3.0, x + 7.0, y + 7.0, pad=0.0)
+        depth = x + y
+        lateral = x - y
+        for o in nearby:
+            if not o.tall:
+                continue
+            if math.hypot(x - o.x, y - o.y) < 2.4:
+                return True
+            ahead = (o.x + o.y) - depth
+            if 0.0 < ahead <= 6.0 and abs((o.x - o.y) - lateral) < 3.0:
+                return True
+        return False
+
     def _opening_spawn_position(self, player, index, occupied,
                                 base_radius: float = 8.0,
                                 avoid_tall: bool = False):
@@ -102,12 +127,8 @@ class WorldManager:
                     continue
                 if self.grid.is_blocked(ix, iy):
                     continue
-                if avoid_tall:
-                    nearby_tall = self.world.cull_obstacles(
-                        x - 2.4, y - 2.4, x + 2.4, y + 2.4, pad=0.0)
-                    if any(o.tall and math.hypot(x - o.x, y - o.y) < 2.4
-                           for o in nearby_tall):
-                        continue
+                if avoid_tall and self._hidden_by_tall(x, y):
+                    continue
                 if any(math.hypot(x - ox, y - oy) < 1.8
                        for ox, oy in occupied):
                     continue
@@ -137,12 +158,8 @@ class WorldManager:
             y = random.randint(2, self.world.H - 3)
             if g.is_blocked(x, y):
                 continue
-            if avoid_tall:
-                nearby_tall = self.world.cull_obstacles(
-                    x - 2.4, y - 2.4, x + 2.4, y + 2.4, pad=0.0)
-                if any(o.tall and math.hypot(x - o.x, y - o.y) < 2.4
-                       for o in nearby_tall):
-                    continue
+            if avoid_tall and self._hidden_by_tall(x, y):
+                continue
             d = math.hypot(x - player.x, y - player.y)
             if d >= min_dist:
                 return float(x), float(y)
