@@ -1621,65 +1621,68 @@ class AssetManager:
 
         frames["player"] = pl
         infected_dir = Path(__file__).resolve().parent.parent / "assets" / "sprites" / "infected"
-        # Build a sprite entry for every configured archetype. Several
-        # special infected have unique gameplay profiles but no dedicated
-        # art directory yet, so reuse a matching authored animation set.
+        # Build a sprite entry for every configured archetype. Eight types
+        # have dedicated artwork; the remaining types use the explicit,
+        # documented closest-match mapping in config.py. Never silently fall
+        # back to Regular or to Idle: an incomplete asset set must fail loudly.
+        state_map = {
+            "idle": "Idle",
+            "walk": "Walk",
+            "run": "Run",
+            "attack": "Attack",
+            "hit": "Hit",
+            "knockback": "Knockback",
+            "dead": "Die",
+        }
         for zt in config.ZOMBIE_TYPES:
-            zt_dir = infected_dir / zt
-            if zt == "waterfall":
-                # Waterfall has its own authored sprite set. Never silently
-                # substitute another archetype if that asset folder is absent.
+            own_dir = infected_dir / zt
+            if own_dir.is_dir():
+                zt_dir = own_dir
+            else:
+                fallback_name = config.ZOMBIE_SPRITE_FALLBACKS.get(zt)
+                if not fallback_name:
+                    raise FileNotFoundError(
+                        f"No dedicated sprite folder or explicit fallback is "
+                        f"configured for infected archetype {zt!r}")
+                zt_dir = infected_dir / fallback_name
                 if not zt_dir.is_dir():
                     raise FileNotFoundError(
-                        f"Waterfall infected sprites are missing: {zt_dir}")
-            elif not zt_dir.is_dir():
-                fallback_name = config.ZOMBIE_SPRITE_FALLBACKS.get(zt, "regular")
-                zt_dir = infected_dir / fallback_name
-            if not zt_dir.is_dir():
-                zt_dir = infected_dir / "regular"
-            if not zt_dir.is_dir():
-                raise FileNotFoundError(
-                    f"No infected sprite source found for {zt!r} under {infected_dir}")
+                        f"Sprite fallback {fallback_name!r} for infected "
+                        f"archetype {zt!r} is missing: {zt_dir}")
+
             z_states = {}
-            state_map = {
-                "idle": "Idle",
-                "walk": "Walk",
-                "run": "Run",
-                "attack": "Attack",
-                "hit": "Hit",
-                "knockback": "Knockback",
-                "dead": "Die",
-            }
             for st, prefix in state_map.items():
                 files = sorted(zt_dir.glob(f"{prefix}_*.png"))
-                if not files and zt == "waterfall":
-                    raise FileNotFoundError(
-                        f"Waterfall animation '{prefix}' has no frames in {zt_dir}")
                 if not files:
-                    files = sorted(zt_dir.glob("Idle_*.png"))
+                    raise FileNotFoundError(
+                        f"Infected archetype {zt!r} resolves to {zt_dir}, "
+                        f"but required {prefix} animation frames are missing")
+
                 frames_out = []
                 for path in files:
                     try:
                         img = pygame.image.load(str(path)).convert_alpha()
-                        bounds = img.get_bounding_rect(min_alpha=8)
-                        canvas = pygame.Surface((44, 66), pygame.SRCALPHA)
-                        if bounds.width > 0 and bounds.height > 0:
-                            crop = img.subsurface(bounds).copy()
-                            scale = min(48.0 / bounds.height, 42.0 / bounds.width)
-                            size = (max(1, round(bounds.width * scale)), max(1, round(bounds.height * scale)))
-                            fitted = pygame.transform.smoothscale(crop, size)
-                            canvas.blit(fitted, ((44 - size[0]) // 2, 66 - size[1]))
-                        frames_out.append(canvas)
-                    except (OSError, pygame.error):
-                        pass
-                if not frames_out:
-                    # Fallback single frame surface
-                    fallback = pygame.Surface((44, 66), pygame.SRCALPHA)
-                    fallback.fill((100, 100, 100, 255))
-                    frames_out = [fallback]
+                    except (OSError, pygame.error) as exc:
+                        raise RuntimeError(
+                            f"Could not load infected sprite frame {path}: {exc}") from exc
+                    bounds = img.get_bounding_rect(min_alpha=8)
+                    if bounds.width <= 0 or bounds.height <= 0:
+                        raise ValueError(
+                            f"Infected sprite frame contains no visible pixels: {path}")
+                    crop = img.subsurface(bounds).copy()
+                    scale = min(48.0 / bounds.height, 42.0 / bounds.width)
+                    size = (max(1, round(bounds.width * scale)),
+                            max(1, round(bounds.height * scale)))
+                    fitted = pygame.transform.smoothscale(crop, size)
+                    canvas = pygame.Surface((44, 66), pygame.SRCALPHA)
+                    canvas.blit(fitted, ((44 - size[0]) // 2, 66 - size[1]))
+                    frames_out.append(canvas)
+
+                # A missing/broken state is an asset error, not a reason to
+                # display another animation or a grey placeholder monster.
                 z_states[st] = frames_out
-            dead_frames = z_states["dead"]
-            z_states["emerge"] = list(reversed(dead_frames)) if dead_frames else [pygame.Surface((44, 66), pygame.SRCALPHA)]
+
+            z_states["emerge"] = list(reversed(z_states["dead"]))
             frames[f"zombie_{zt}"] = z_states
 
     # ================================================================
