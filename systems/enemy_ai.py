@@ -26,6 +26,9 @@ class ZombieController:
         self.w = w
         self.h = h
         self.zombies: List = []
+        # Visible hostile projectiles are simulated in world space and rendered
+        # separately from the player's bullets.
+        self.projectiles: List[dict] = []
         self._spawn_points: List[Tuple[int, int]] = []
         self._groan_timer = 0.0
         self.sanity = 100.0  # mirrored from SurvivalSystem once per simulation step
@@ -202,6 +205,72 @@ class ZombieController:
             # timers twice; animation now reflects this step's resolved travel.
             z.update(0.0)
         self.zombies = [z for z in self.zombies if z.alive]
+        self._update_projectiles(dt, p)
+
+    # ------------------------------------------------------------------
+    def _launch_projectile(self, z, player) -> None:
+        """Create a visible, travelling attack for ranged infected."""
+        dx, dy = player.x - z.x, player.y - z.y
+        distance = math.hypot(dx, dy) or 1.0
+        dx, dy = dx / distance, dy / distance
+        kind = z.spec.get("attack_kind", "melee")
+        speed = max(4.0, float(z.spec.get("projectile_speed", 12.0)))
+        max_distance = max(float(z.attack_range) + 1.0,
+                           float(z.spec.get("preferred_range", z.attack_range)))
+        colors = {
+            "ranged_hitscan": (255, 220, 125),
+            "projectile_slash": (225, 80, 115),
+            "projectile_lob": (180, 155, 115),
+            "wave_cone": (100, 220, 235),
+        }
+        self.projectiles.append({
+            "x": float(z.x), "y": float(z.y),
+            "vx": dx * speed, "vy": dy * speed,
+            "damage": float(z.spec.get("projectile_damage", z.damage)),
+            "kind": kind, "color": colors.get(kind, (235, 205, 140)),
+            "radius": 0.18 if kind == "projectile_lob" else 0.13,
+            "travelled": 0.0, "max_distance": max_distance,
+            "z": 0.34, "active": True,
+        })
+        if self._particles is not None:
+            self._particles.burst(
+                "spark", z.x + dx * 0.45, z.y + dy * 0.45, 0.28, 3,
+                colors.get(kind, (235, 205, 140)), speed=0.7,
+                life=0.22, size=2.0)
+
+    def _update_projectiles(self, dt: float, player) -> None:
+        """Advance hostile shots, resolve terrain/player hits, and expire them."""
+        active = []
+        for shot in self.projectiles:
+            step = math.hypot(shot["vx"], shot["vy"]) * dt
+            old_x, old_y = shot["x"], shot["y"]
+            shot["x"] += shot["vx"] * dt
+            shot["y"] += shot["vy"] * dt
+            shot["travelled"] += step
+            tx, ty = int(shot["x"]), int(shot["y"])
+            in_bounds = self.grid.in_bounds(tx, ty)
+            if (not in_bounds or self.grid.blocks[ty][tx] in
+                    (config.BLOCK_SOLID, config.BLOCK_TREE, config.BLOCK_WATER)):
+                if self._particles is not None and in_bounds:
+                    self._particles.burst(
+                        "spark", shot["x"], shot["y"], 0.25, 4,
+                        shot["color"], speed=0.8, life=0.25, size=2.0)
+                continue
+            hit_radius = float(shot["radius"]) + float(getattr(player, "radius", 0.42))
+            if ((shot["x"] - player.x) ** 2 +
+                    (shot["y"] - player.y) ** 2) <= hit_radius * hit_radius:
+                player.take_damage(float(shot["damage"]))
+                if self._audio is not None:
+                    self._audio.play("zombie_hit")
+                if self._particles is not None:
+                    self._particles.burst(
+                        "blood", player.x, player.y, 0.42, 7,
+                        (155, 35, 45), speed=1.25, life=0.5, upward=True)
+                continue
+            if shot["travelled"] < shot["max_distance"]:
+                shot["prev_x"], shot["prev_y"] = old_x, old_y
+                active.append(shot)
+        self.projectiles = active
 
     # ------------------------------------------------------------------
     def _emit_spawn_fx(self, z) -> None:
@@ -371,27 +440,33 @@ class ZombieController:
                          speed_multiplier=spd_mult)
         elif z.state == "attack":
             z.apply_move(0.0, 0.0, dt, self.grid)
-            if z._attack_timer <= 0 and d <= z.attack_range * 1.2:
+            if z._attack_timer <= 0 and d <= z.attack_range * 1.05:
                 z._attack_timer = z.attack_cd * (1.0 - 0.28 * sanity_pressure)
-                dmg = z.damage * (1.0 + 0.20 * sanity_pressure)
-                # exploder deals extra damage up close and hurts itself
-                if z.ztype == "exploder" and d < 1.4:
-                    dmg *= 1.6
-                    z.hp -= 8
+                attack_kind = z.spec.get("attack_kind", "melee")
+                if attack_kind != "melee":
+                    # Ranged archetypes launch a real visible projectile. The
+                    # player can move out of its path before it connects.
+                    self._launch_projectile(z, p)
+                else:
+                    dmg = z.damage * (1.0 + 0.20 * sanity_pressure)
+                    # Exploders deal extra damage up close and hurt themselves.
+                    if z.ztype == "exploder" and d < 1.4:
+                        dmg *= 1.6
+                        z.hp -= 8
+                        if self._particles:
+                            self._particles.burst("smoke", z.x, z.y, 0.3, 10,
+                                                  (160, 120, 60), speed=1.8,
+                                                  life=0.5, upward=True)
+                        if z.hp <= 0:
+                            self.kill(z)
+                            return
+                    p.take_damage(dmg)
+                    if self._audio:
+                        self._audio.play("zombie_hit")
                     if self._particles:
-                        self._particles.burst("smoke", z.x, z.y, 0.3, 10,
-                                              (160, 120, 60), speed=1.8,
-                                              life=0.5, upward=True)
-                    if z.hp <= 0:
-                        self.kill(z)
-                        return
-                p.take_damage(dmg)
-                if self._audio:
-                    self._audio.play("zombie_hit")
-                if self._particles:
-                    self._particles.burst(
-                        "blood", p.x, p.y, 0.4, 6, (150, 30, 30),
-                        speed=1.2, life=0.5, upward=True)
+                        self._particles.burst(
+                            "blood", p.x, p.y, 0.4, 6, (150, 30, 30),
+                            speed=1.2, life=0.5, upward=True)
             if d > z.attack_range * 1.5:
                 z.state = "pursue"
         else:  # idle / wandering
