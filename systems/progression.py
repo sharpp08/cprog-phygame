@@ -15,8 +15,10 @@ class Progression:
     is deliberately no terminal wave or victory state.
     """
 
-    MAX_ACTIVE_WAVE_ENEMIES = 36
-    INTERMISSION_SECONDS = 7.0
+    MAX_ACTIVE_WAVE_ENEMIES = 40
+    # Keep pressure on the survivor: reinforce before the final infected dies.
+    REINFORCE_AT_ACTIVE = 8
+    INTERMISSION_SECONDS = 3.5
 
     # Permanent run perks chosen at each survivor level. They are applied to
     # the player entity and also stored as counts for the HUD and save file.
@@ -175,7 +177,7 @@ class Progression:
         self.difficulty_multiplier = 1.0 + (self.wave - 1) * 0.035
         active = self._alive_total(controller)
         capacity = max(0, self.MAX_ACTIVE_WAVE_ENEMIES - active)
-        requested = min(6 + self.wave * 2, 32, capacity)
+        requested = min(10 + self.wave * 3, 32, capacity)
         # The eight authored archetypes are introduced in the opening
         # encounter. Add every gameplay-special variant in clear difficulty
         # tiers so all fifteen configured infected types appear in normal
@@ -196,7 +198,9 @@ class Progression:
                 if alternatives:
                     position = random.choice(alternatives)
             used.append(position)
-            ztype = random.choice(types)
+            # Waterfall is a signature threat, not a low-probability roll.
+            # Guarantee one in every reinforcement wave, then vary the rest.
+            ztype = "waterfall" if index == 0 else random.choice(types)
             zombie = controller.add_zombie(None, position[0], position[1], ztype)
             # Scale per-instance stats only; global archetype definitions stay
             # unchanged for other systems and for future runs.
@@ -224,13 +228,18 @@ class Progression:
         self.objective = "SURVIVE THE FOREST"
         self.difficulty_multiplier = 1.0 + (self.wave - 1) * 0.035
         alive = self._alive_total(controller)
-        if alive > 0:
+        # Do not wait for a complete clear. Once the current group is reduced
+        # to the reinforcement threshold, start a short warning countdown.
+        # If a noise-driven horde pushes the count back up, cancel the timer.
+        if alive > self.REINFORCE_AT_ACTIVE:
             self._intermission = 0.0
             self._wave_notice = False
             return
         if self._intermission <= 0.0:
             self._intermission = self.INTERMISSION_SECONDS
-            self.notify("AREA CLEAR — SCAVENGE AND PREPARE", self.INTERMISSION_SECONDS)
+            self.notify(
+                "INFECTED REINFORCEMENTS APPROACHING",
+                self.INTERMISSION_SECONDS)
             return
         self._intermission -= dt
         if self._intermission <= 0.0:
