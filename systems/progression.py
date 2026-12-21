@@ -160,15 +160,17 @@ class Progression:
         active = self._alive_total(controller)
         capacity = max(0, self.MAX_ACTIVE_WAVE_ENEMIES - active)
         requested = min(6 + self.wave * 2, 32, capacity)
-        types = ["regular"] * 6
+        types = ["regular", "survey"]
         if self.wave >= 2:
-            types += ["fast", "crawler"]
+            types += ["survey", "relay"]
+        if self.wave >= 3:
+            types += ["ranger"]
         if self.wave >= 4:
-            types += ["exploder", "stalker"]
+            types += ["relay", "stone", "waterfall"]
         if self.wave >= 6:
-            types += ["armored", "screamer"]
+            types += ["shrine"]
         if self.wave >= 9:
-            types += ["tank"]
+            types += ["bunker"]
         spawned = 0
         used = []
         for index in range(requested):

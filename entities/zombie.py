@@ -14,14 +14,17 @@ from entities.entity_base import Entity
 
 class Zombie(Entity):
     RUN_THRESHOLDS = {
-        "regular": 0.66, "fast": 0.42, "tank": 0.78,
-        "crawler": 0.55, "exploder": 0.62, "screamer": 0.62,
-        "armored": 0.80, "stalker": 0.88,
+        "regular": 0.66, "ranger": 0.62, "survey": 0.40,
+        "relay": 0.55, "bunker": 0.78, "shrine": 0.65,
+        "stone": 0.70, "waterfall": 0.45,
     }
     CHASE_STATES = ("pursue", "investigating", "searching")
 
     def __init__(self, x: float, y: float, ztype: str = "regular") -> None:
-        spec = config.ZOMBIE_TYPES[ztype]
+        ztype = str(ztype)
+        if ztype not in config.ZOMBIE_TYPES and ztype in config.ZOMBIE_LEGACY_MAP:
+            ztype = config.ZOMBIE_LEGACY_MAP[ztype]
+        spec = config.ZOMBIE_TYPES.get(ztype, config.ZOMBIE_TYPES["regular"])
         super().__init__(x, y, radius=spec["radius"], z=0.0)
         self.kind = f"zombie_{ztype}"
         self.ztype = ztype
@@ -78,9 +81,9 @@ class Zombie(Entity):
         # Gait rates are calibrated so speed/gait_rate gives 1.2-2.6 tiles
         # per full cycle (0.6-1.3 per footfall), matching natural strides.
         gait_rates = {
-            "regular": 0.57, "fast": 0.82, "tank": 0.595,
-            "crawler": 0.923, "exploder": 0.95, "screamer": 0.607,
-            "armored": 0.634, "stalker": 0.90,
+            "regular": 0.57, "ranger": 0.65, "survey": 0.82,
+            "relay": 0.75, "bunker": 0.52, "shrine": 0.60,
+            "stone": 0.58, "waterfall": 0.80,
         }
         self._gait_rate = gait_rates.get(ztype, 0.68) * random.uniform(0.95, 1.05)
         self._sway = random.uniform(0.5, 1.0)   # body sway amplitude
@@ -97,10 +100,11 @@ class Zombie(Entity):
         self._hit_knock_dir = (0.0, 0.0)
 
         # Zombie-specific gait feel by type.
-        self._gait_stretch = {"regular": 0.9, "fast": 1.15,
-                              "tank": 0.6, "crawler": 0.55,
-                              "exploder": 1.0, "screamer": 0.95,
-                              "armored": 0.62, "stalker": 1.05}.get(ztype, 0.9)
+        self._gait_stretch = {
+            "regular": 0.9, "ranger": 1.0, "survey": 1.15,
+            "relay": 1.05, "bunker": 0.6, "shrine": 0.95,
+            "stone": 0.7, "waterfall": 1.1,
+        }.get(ztype, 0.9)
         # Extended AI state support
         self.search_timer = 0.0
         self.stagger_timer = 0.0
@@ -289,8 +293,8 @@ class Zombie(Entity):
 
     # ------------------------------------------------------------------
     def on_hit(self, dmg: float, src, knock_dir: float | tuple[float, float] = 1.0) -> None:
-        if self.ztype == "armored":
-            dmg *= 0.58
+        if self.spec.get("stagger_immune"):
+            dmg *= 0.70
         self.hp -= dmg
         self.hit_flash = 0.12
         # Recoil impulse away from the hit source (applied in apply_move).
@@ -302,10 +306,10 @@ class Zombie(Entity):
         else:
             # Backwards-compatible scalar input: horizontal recoil only.
             self._hit_knock_dir = (1.0 if float(knock_dir) >= 0 else -1.0, 0.0)
-        # Powerful hits stagger non-tank zombies briefly.
-        if dmg >= 20 and self.ztype != "tank":
+        # Powerful hits stagger non-immune zombies briefly.
+        if dmg >= 20 and not self.spec.get("stagger_immune"):
             self.stagger_timer = max(getattr(self, "stagger_timer", 0.0), 0.18)
-        elif dmg >= 35:
+        elif dmg >= 35 and not self.spec.get("stagger_immune"):
             self.stagger_timer = max(getattr(self, "stagger_timer", 0.0), 0.28)
         if self.hp <= 0:
             self.hp = 0

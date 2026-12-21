@@ -88,7 +88,7 @@ def run(frames: int = 240) -> dict:
     particles = ParticleSystem()
     particles.spawn_fireflies(world)
     enemies = []
-    for ztype in ("regular", "fast", "tank", "crawler", "exploder"):
+    for ztype in ("regular", "ranger", "survey", "relay", "bunker"):
         z = Zombie(player.x + 3, player.y + 2, ztype)
         z.spawning = False
         z.state = "run"

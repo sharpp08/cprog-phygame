@@ -72,12 +72,12 @@ class SurvivalEventDirector:
                     if spawn is None:
                         break
                     controller.add_zombie(None, spawn[0], spawn[1],
-                                           self.rng.choice(("regular", "regular", "fast")))
+                                           self.rng.choice(("regular", "regular", "survey")))
         elif event == "lights":
             progression.notify(
                 "MYSTERIOUS LIGHTS FLICKER BETWEEN THE TREES. SOMETHING MOVES.", 5.0)
             if position is not None:
-                controller.add_zombie(None, position[0], position[1], "stalker")
+                controller.add_zombie(None, position[0], position[1], "relay")
         elif event == "supply":
             progression.notify(
                 "SUPPLY DROP MARKED — RATIONS AND AMMUNITION IN THE TREELINE.", 5.0)
@@ -93,12 +93,12 @@ class SurvivalEventDirector:
             progression.notify(
                 "A HUNTING PACK HAS YOUR SCENT — KEEP MOVING.", 5.0)
             if position is not None:
-                controller.add_zombie(None, position[0], position[1], "stalker")
+                controller.add_zombie(None, position[0], position[1], "relay")
                 for _ in range(self.rng.randint(1, 2)):
                     spawn = self._remote_clear_position(player, world_manager)
                     if spawn is None:
                         break
-                    controller.add_zombie(None, spawn[0], spawn[1], "fast")
+                    controller.add_zombie(None, spawn[0], spawn[1], "survey")
         else:
             progression.notify(
                 "ABANDONED SURVIVOR CACHE REPORTED — SCAVENGE THE FOREST.", 5.0)

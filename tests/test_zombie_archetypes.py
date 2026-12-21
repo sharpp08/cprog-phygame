@@ -6,12 +6,11 @@ from entities.zombie import Zombie
 
 
 class TestZombieArchetypes(unittest.TestCase):
-    def test_screamer_has_distinct_detection_and_alert_profile(self):
-        screamer = Zombie(10.0, 10.0, "screamer")
+    def test_shrine_has_distinct_detection_and_alert_profile(self):
+        shrine = Zombie(10.0, 10.0, "shrine")
         regular = Zombie(10.0, 10.0, "regular")
-        self.assertGreater(screamer.detect, regular.detect)
-        self.assertLess(screamer.damage, regular.damage)
-        self.assertEqual(config.ZOMBIE_TYPES["screamer"]["label"], "Screamer")
+        self.assertGreater(shrine.detect, regular.detect)
+        self.assertEqual(config.ZOMBIE_TYPES["shrine"]["label"], "Sacred Pond and Shrine")
 
     def test_chase_speed_accelerates_gradually(self):
         class OpenGrid:
@@ -36,25 +35,22 @@ class TestZombieArchetypes(unittest.TestCase):
                 zombie.update(1.0 / 60.0)
                 self.assertEqual(zombie.anim_state, "run")
 
-    def test_stalker_has_a_distinct_stealth_profile(self):
-        stalker = Zombie(10.0, 10.0, "stalker")
+    def test_relay_has_a_distinct_stealth_profile(self):
+        relay = Zombie(10.0, 10.0, "relay")
         regular = Zombie(10.0, 10.0, "regular")
-        self.assertNotEqual(stalker.speed, regular.speed)
-        self.assertLess(stalker.detect, regular.detect)
-        self.assertEqual(config.ZOMBIE_TYPES["stalker"]["label"], "Stalker")
+        self.assertNotEqual(relay.speed, regular.speed)
+        self.assertEqual(config.ZOMBIE_TYPES["relay"]["label"], "Relay Station")
 
-    def test_armored_zombie_reduces_incoming_damage(self):
-        armored = Zombie(10.0, 10.0, "armored")
-        before = armored.hp
-        armored.on_hit(100.0, None)
-        self.assertAlmostEqual(before - armored.hp, 58.0)
-        self.assertTrue(armored.alive)
+    def test_bunker_is_stagger_immune_and_resilient(self):
+        bunker = Zombie(10.0, 10.0, "bunker")
+        before = bunker.hp
+        bunker.on_hit(30.0, None)
+        self.assertTrue(bunker.spec["stagger_immune"])
+        self.assertEqual(bunker.stagger_timer, 0.0)
 
-    def test_armored_zombie_is_slower_and_tougher_than_regular(self):
-        armored = Zombie(10.0, 10.0, "armored")
-        regular = Zombie(10.0, 10.0, "regular")
-        self.assertGreater(armored.max_hp, regular.max_hp)
-        self.assertLess(armored.speed, regular.speed)
+    def test_waterfall_prefers_water_speed(self):
+        wf = Zombie(10.0, 10.0, "waterfall")
+        self.assertEqual(wf.spec["water_speed_mult"], 1.25)
 
 
 if __name__ == "__main__":

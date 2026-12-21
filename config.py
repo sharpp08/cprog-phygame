@@ -164,43 +164,68 @@ ZOMBIE_TYPES = {
     "regular": {
         "hp": 60, "speed": 1.6, "damage": 10, "attack_cd": 0.9,
         "range": 1.0, "color": (110, 140, 90), "score": 10,
-        "radius": 0.42, "detect": 11.0, "label": "Standard Zombie",
+        "radius": 0.42, "detect": 11.0, "label": "Regular Infected",
+        "attack_kind": "melee", "preferred_range": 0.9, "projectile_speed": 0.0, "projectile_damage": 0,
+        "windup": 0.2, "hitbox": 0.42, "water_speed_mult": 1.0, "stagger_immune": False,
     },
-    "fast": {
-        "hp": 34, "speed": 3.3, "damage": 8, "attack_cd": 0.6,
-        "range": 1.0, "color": (150, 120, 80), "score": 18,
-        "radius": 0.38, "detect": 15.0, "label": "Runner Zombie",
+    "ranger": {
+        "hp": 45, "speed": 1.5, "damage": 12, "attack_cd": 1.4,
+        "range": 7.0, "color": (120, 145, 130), "score": 25,
+        "radius": 0.38, "detect": 14.0, "label": "Ranger Cabin",
+        "attack_kind": "ranged_hitscan", "preferred_range": 6.5, "projectile_speed": 28.0, "projectile_damage": 12,
+        "windup": 0.5, "hitbox": 0.38, "water_speed_mult": 1.0, "stagger_immune": False,
     },
-    "tank": {
-        "hp": 240, "speed": 0.9, "damage": 26, "attack_cd": 1.4,
-        "range": 1.25, "color": (70, 95, 70), "score": 45,
-        "radius": 0.6, "detect": 12.0, "label": "Tank Zombie",
+    "survey": {
+        "hp": 50, "speed": 3.2, "damage": 9, "attack_cd": 0.5,
+        "range": 1.0, "color": (190, 150, 80), "score": 20,
+        "radius": 0.35, "detect": 16.0, "label": "Survey Camp",
+        "attack_kind": "melee", "preferred_range": 0.8, "projectile_speed": 0.0, "projectile_damage": 0,
+        "windup": 0.15, "hitbox": 0.35, "water_speed_mult": 1.0, "stagger_immune": False,
     },
-    "crawler": {
-        "hp": 45, "speed": 1.2, "damage": 12, "attack_cd": 0.8,
-        "range": 0.95, "color": (120, 105, 70), "score": 22,
-        "radius": 0.36, "detect": 9.0, "label": "Crawler Zombie",
+    "relay": {
+        "hp": 55, "speed": 2.4, "damage": 11, "attack_cd": 0.8,
+        "range": 1.1, "color": (95, 115, 130), "score": 28,
+        "radius": 0.38, "detect": 12.0, "label": "Relay Station",
+        "attack_kind": "melee", "preferred_range": 0.9, "projectile_speed": 0.0, "projectile_damage": 0,
+        "windup": 0.2, "hitbox": 0.38, "water_speed_mult": 1.0, "stagger_immune": False,
     },
-    "exploder": {
-        "hp": 50, "speed": 1.9, "damage": 18, "attack_cd": 1.1,
-        "range": 1.15, "color": (130, 150, 70), "score": 30,
-        "radius": 0.4, "detect": 10.5, "label": "Exploder Zombie",
+    "bunker": {
+        "hp": 260, "speed": 0.85, "damage": 28, "attack_cd": 1.6,
+        "range": 1.4, "color": (70, 85, 80), "score": 55,
+        "radius": 0.65, "detect": 11.0, "label": "Flooded Bunker",
+        "attack_kind": "melee", "preferred_range": 1.2, "projectile_speed": 0.0, "projectile_damage": 0,
+        "windup": 0.4, "hitbox": 0.65, "water_speed_mult": 1.0, "stagger_immune": True,
     },
-    "screamer": {
-        "hp": 72, "speed": 1.25, "damage": 7, "attack_cd": 1.2,
-        "range": 0.95, "color": (185, 175, 85), "score": 42,
-        "radius": 0.4, "detect": 16.0, "label": "Screamer",
+    "shrine": {
+        "hp": 75, "speed": 1.3, "damage": 15, "attack_cd": 1.5,
+        "range": 5.5, "color": (165, 85, 95), "score": 45,
+        "radius": 0.4, "detect": 15.0, "label": "Sacred Pond and Shrine",
+        "attack_kind": "projectile_slash", "preferred_range": 4.5, "projectile_speed": 12.0, "projectile_damage": 15,
+        "windup": 0.4, "hitbox": 0.4, "water_speed_mult": 1.0, "stagger_immune": False,
     },
-    "armored": {
-        "hp": 165, "speed": 1.05, "damage": 18, "attack_cd": 1.25,
-        "range": 1.1, "color": (85, 105, 125), "score": 38,
-        "radius": 0.55, "detect": 10.5, "label": "Armored Zombie",
+    "stone": {
+        "hp": 150, "speed": 1.1, "damage": 20, "attack_cd": 1.8,
+        "range": 6.0, "color": (110, 110, 115), "score": 40,
+        "radius": 0.52, "detect": 13.0, "label": "Stone Routes",
+        "attack_kind": "projectile_lob", "preferred_range": 5.0, "projectile_speed": 10.0, "projectile_damage": 20,
+        "windup": 0.45, "hitbox": 0.52, "water_speed_mult": 1.0, "stagger_immune": False,
     },
-    "stalker": {
-        "hp": 52, "speed": 2.0, "damage": 13, "attack_cd": 0.85,
-        "range": 0.95, "color": (72, 88, 72), "score": 34,
-        "radius": 0.38, "detect": 8.0, "label": "Stalker",
+    "waterfall": {
+        "hp": 65, "speed": 2.2, "damage": 14, "attack_cd": 0.7,
+        "range": 1.8, "color": (80, 130, 160), "score": 32,
+        "radius": 0.38, "detect": 14.0, "label": "Waterfall",
+        "attack_kind": "wave_cone", "preferred_range": 1.2, "projectile_speed": 16.0, "projectile_damage": 14,
+        "windup": 0.25, "hitbox": 0.38, "water_speed_mult": 1.25, "stagger_immune": False,
     },
+}
+ZOMBIE_LEGACY_MAP = {
+    "fast": "survey",
+    "tank": "bunker",
+    "crawler": "regular",
+    "exploder": "bunker",
+    "screamer": "shrine",
+    "armored": "stone",
+    "stalker": "relay",
 }
 ZOMBIE_START_COUNT = 12
 ZOMBIE_MAX_ACTIVE = 42

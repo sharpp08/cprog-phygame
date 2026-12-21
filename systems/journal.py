@@ -20,22 +20,14 @@ class Journal:
     # Short field-guide text for every infected archetype. The journal only
     # reveals an entry once that archetype has been encountered.
     BESTIARY = {
-        "regular": ("Shambler", "Slow, persistent and rarely alone. Noise "
-                    "pulls them in from remarkable distances."),
-        "fast": ("Runner", "Lean and quick. It closes ground in a straight "
-                 "line, so break its sight with cover, not distance."),
-        "tank": ("Tank", "Bloated and armoured by dead tissue. Avoid trading "
-                 "shots in the open; circle and aim for the head."),
-        "crawler": ("Crawler", "Low to the ground and easy to miss in the "
-                    "ferns. Listen for the drag before you see it."),
-        "exploder": ("Exploder", "Unstable and eager to close. Killing it at "
-                     "range is safer than letting it reach you."),
-        "screamer": ("Screamer", "Its call wakes everything nearby. Silence "
-                     "it before the pack arrives."),
-        "armored": ("Armored", "Improvised plating blunts body shots. Precision "
-                    "headshots or explosives are the reliable answer."),
-        "stalker": ("Stalker", "Hunts by sound and memory rather than light. "
-                    "It will circle your last known position."),
+        "regular": ("Regular Infected", "Standard melee unit. Baseline speed and hp."),
+        "ranger": ("Ranger Cabin", "Keeps distance to fire rifle shots. Low hp, retreats if closed in."),
+        "survey": ("Survey Camp", "Aggressive hazmat runner. Rushes straight in with high speed."),
+        "relay": ("Relay Station", "Tactical flanker. Circles to the side or back and alerts nearby infected."),
+        "bunker": ("Flooded Bunker", "Heavy resilient brute. Slow, high hp, area knock-back and stagger immune."),
+        "shrine": ("Sacred Pond and Shrine", "Fanatical caster. Fires piercing red crescent slashes and heals nearby infected."),
+        "stone": ("Stone Routes", "Rock-thrower. Throws arcing stones from mid distance using obstacles for cover."),
+        "waterfall": ("Waterfall", "Aquatic sprinter. Moves faster on water tiles and attacks with a water-wave lunge."),
     }
     LANDMARK_ORDER = ("ranger_cabin", "survey_camp", "relay_station",
                       "military_bunker")

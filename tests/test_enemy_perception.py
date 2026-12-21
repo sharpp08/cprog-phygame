@@ -64,20 +64,20 @@ class TestZombiePerception(unittest.TestCase):
         controller._behaviour(zombie, 0.016, self.player)
         self.assertEqual(zombie.state, "investigating")
 
-    def test_stalker_uses_last_known_position_after_losing_sight(self):
+    def test_relay_uses_last_known_position_after_losing_sight(self):
         from entities.zombie import Zombie
         controller = ZombieController(self.grid, Nav(), 48, 48)
         controller.set_context(self.player, None, None, [], world=None)
         self.player.x, self.player.y = 30.0, 30.0
         self.player.flashlight_on = False
-        zombie = Zombie(5.0, 5.0, "stalker")
+        zombie = Zombie(5.0, 5.0, "relay")
         zombie.spawning = False
         zombie._repath_cd = 0.5
         zombie.search_timer = 2.0
         zombie.last_known = (12.0, 5.0)
         controller.zombies = [zombie]
         controller._behaviour(zombie, 0.016, self.player)
-        self.assertEqual(zombie.state, "stalking")
+        self.assertEqual(zombie.state, "searching")
 
     def test_rain_reduces_detection_range(self):
         self.controller.rain_amount = 1.0

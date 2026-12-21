@@ -86,8 +86,8 @@ class SurvivalEventTests(unittest.TestCase):
         self.assertEqual(
             director.update(0.1, player, manager, progression), "hunt")
         kinds = [z.ztype for z in manager.controller.zombies]
-        self.assertIn("stalker", kinds)
-        self.assertIn("fast", kinds)
+        self.assertIn("relay", kinds)
+        self.assertIn("survey", kinds)
 
     def test_event_director_does_not_emit_before_timer(self):
         director = SurvivalEventDirector(seed=5)

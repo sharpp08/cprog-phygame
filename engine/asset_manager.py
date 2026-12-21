@@ -1620,41 +1620,47 @@ class AssetManager:
                 pl[state] = normalize_upright_frames(pl[state], factor)
 
         frames["player"] = pl
-        for zt in ("regular", "fast", "tank", "crawler", "exploder", "screamer", "armored", "stalker"):
-            # Each infected type gets its own eight-pose run silhouette and
-            # stride personality: runners spring, brutes drag, crawlers stay low.
-            gait = {"regular": 0.9, "fast": 1.1, "tank": 0.6,
-                    "crawler": 0.7, "exploder": 1.0,
-                    "screamer": 1.0, "armored": 0.62, "stalker": 1.05}.get(zt, 0.9)
-            reach = 0.55 if zt != "crawler" else 0.35
-            crouch = 0.4 if zt != "crawler" else 0.9
-            z = {
-                "idle": [self._humanoid(zt, "idle", reach=reach, crouch=crouch,
-                                         phase=k / 4.0)
-                         for k in range(4)],
-                "walk": [self._humanoid(zt, "walk", reach=reach, crouch=crouch,
-                                        phase=k / 8.0, gait=gait)
-                         for k in range(8)],
-                "run": [self._humanoid(
-                    zt, "run", reach=min(1.0, reach + 0.12),
-                    crouch=(0.92 if zt == "crawler" else crouch),
-                    phase=k / 8.0,
-                    gait={"regular": 1.0, "fast": 1.55, "tank": 0.68,
-                          "crawler": 0.48, "exploder": 0.95,
-                          "screamer": 1.08, "armored": 0.72,
-                          "stalker": 1.15}.get(zt, 1.0))
-                    for k in range(8)],
-                "attack": [self._humanoid(zt, "attack", reach=1.0, crouch=min(0.5, crouch),
-                                          phase=k / 4.0)
-                           for k in range(4)],
-                "hit": [self._humanoid(zt, "hit", reach=reach, crouch=crouch)],
-                "dead": [self._humanoid(zt, "dead", fall=k % 3)
-                         for k in range(3)],
-                "emerge": [self._humanoid(zt, "emerge", reach=reach,
-                                          crouch=crouch, phase=k / 3.0)
-                           for k in range(3)],
+        infected_dir = Path(__file__).resolve().parent.parent / "assets" / "sprites" / "infected"
+        for zt in ("regular", "ranger", "survey", "relay", "bunker", "shrine", "stone", "waterfall"):
+            zt_dir = infected_dir / zt
+            z_states = {}
+            state_map = {
+                "idle": "Idle",
+                "walk": "Walk",
+                "run": "Run",
+                "attack": "Attack",
+                "hit": "Hit",
+                "knockback": "Knockback",
+                "dead": "Die",
             }
-            frames[f"zombie_{zt}"] = z
+            for st, prefix in state_map.items():
+                files = sorted(zt_dir.glob(f"{prefix}_*.png"))
+                if not files:
+                    files = sorted(zt_dir.glob("Idle_*.png"))
+                frames_out = []
+                for path in files:
+                    try:
+                        img = pygame.image.load(str(path)).convert_alpha()
+                        bounds = img.get_bounding_rect(min_alpha=8)
+                        canvas = pygame.Surface((44, 66), pygame.SRCALPHA)
+                        if bounds.width > 0 and bounds.height > 0:
+                            crop = img.subsurface(bounds).copy()
+                            scale = min(48.0 / bounds.height, 42.0 / bounds.width)
+                            size = (max(1, round(bounds.width * scale)), max(1, round(bounds.height * scale)))
+                            fitted = pygame.transform.smoothscale(crop, size)
+                            canvas.blit(fitted, ((44 - size[0]) // 2, 66 - size[1]))
+                        frames_out.append(canvas)
+                    except (OSError, pygame.error):
+                        pass
+                if not frames_out:
+                    # Fallback single frame surface
+                    fallback = pygame.Surface((44, 66), pygame.SRCALPHA)
+                    fallback.fill((100, 100, 100, 255))
+                    frames_out = [fallback]
+                z_states[st] = frames_out
+            dead_frames = z_states["dead"]
+            z_states["emerge"] = list(reversed(dead_frames)) if dead_frames else [pygame.Surface((44, 66), pygame.SRCALPHA)]
+            frames[f"zombie_{zt}"] = z_states
 
     # ================================================================
     # pickups

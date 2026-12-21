@@ -42,14 +42,14 @@ class JournalTests(unittest.TestCase):
             1)
 
     def test_kills_record_bestiary_entries(self):
-        zombie = SimpleNamespace(ztype="screamer")
+        zombie = SimpleNamespace(ztype="shrine")
         self.journal.record_kill(zombie)
         self.journal.record_kill(zombie)
-        self.assertEqual(self.journal.kills["screamer"], 2)
+        self.assertEqual(self.journal.kills["shrine"], 2)
         rows = {title: count for title, _text, count
                 in self.journal.bestiary_records()}
-        self.assertEqual(rows["Screamer"], 2)
-        self.assertTrue(any("Screamer" in note
+        self.assertEqual(rows["Sacred Pond and Shrine"], 2)
+        self.assertTrue(any("Sacred Pond and Shrine" in note
                             for note in self.journal.notes))
 
     def test_wave_notes_only_start_at_wave_two(self):
